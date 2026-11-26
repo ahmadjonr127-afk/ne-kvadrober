@@ -1,0 +1,8 @@
+[build]
+  command = "npm --prefix pawmarket install && npm --prefix pawmarket run build"
+  publish = "pawmarket/dist"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
