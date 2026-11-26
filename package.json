@@ -1,0 +1,10 @@
+{
+  "name": "pawmarket-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix pawmarket run dev",
+    "build": "npm --prefix pawmarket run build",
+    "lint": "npm --prefix pawmarket run lint",
+    "preview": "npm --prefix pawmarket run preview"
+  }
+}
