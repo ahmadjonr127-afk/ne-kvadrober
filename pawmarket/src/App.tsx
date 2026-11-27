@@ -27,12 +27,12 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#E9EDF5] dark:bg-[#05070C] text-gray-900 dark:text-white">
+    <div className="theme-shell min-h-[100dvh] w-full bg-[#E9EDF5] dark:bg-[#05070C] text-gray-900 dark:text-white">
       {/* Vertical Mobile-First Telegram Mini App Shell */}
-      <div className="w-full max-w-[430px] mx-auto min-h-[100dvh] relative overflow-x-clip bg-surface-light dark:bg-surface-dark sm:border-x sm:border-black/[0.06] sm:dark:border-white/[0.07]">
+      <div className="theme-shell w-full max-w-[430px] mx-auto min-h-[100dvh] relative overflow-x-clip bg-surface-light dark:bg-surface-dark sm:border-x sm:border-black/[0.06] sm:dark:border-white/[0.08]">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_at_top,rgba(255,107,53,0.11),transparent_70%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(255,107,53,0.14),transparent_70%)]"
+          className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_top,rgba(255,142,83,0.14),rgba(255,214,153,0.08)_45%,transparent_72%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.14),rgba(255,107,53,0.11)_42%,transparent_72%)]"
         />
 
         <AnimatePresence mode="wait">

@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trash2, Minus, Plus, Truck, Store, Zap, Tag, X, Sparkles, Check } from 'lucide-react';
 import SmartImage from '../components/common/SmartImage';
+import ThemeToggle from '../components/common/ThemeToggle';
 import CardForm from '../components/checkout/CardForm';
 import PaymentFlowModal from '../components/checkout/PaymentFlowModal';
 import { useAppStore } from '../store/useAppStore';
@@ -182,7 +183,10 @@ export default function CheckoutPage() {
 
   if (cartItems.length === 0 && !showPayment) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[75vh] px-6 text-center pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+      <div className="relative flex flex-col items-center justify-center min-h-[75vh] px-6 text-center pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+        <div className="absolute top-4 right-4">
+          <ThemeToggle />
+        </div>
         <div className="w-20 h-20 rounded-3xl bg-brand/10 flex items-center justify-center text-4xl mb-4">
           🛒
         </div>
@@ -220,19 +224,22 @@ export default function CheckoutPage() {
   return (
     <div className="pb-[calc(10.5rem+env(safe-area-inset-bottom))]" ref={formRef}>
       <div className="px-4 pt-4 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h1 className="font-display text-xl font-extrabold text-gray-900 dark:text-white">
             Корзина ({totalItems})
           </h1>
-          <button
-            onClick={() => {
-              clearCart();
-              showToast('Корзина очищена', 'info');
-            }}
-            className="text-xs font-semibold text-gray-400 hover:text-red-500"
-          >
-            Очистить
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                clearCart();
+                showToast('Корзина очищена', 'info');
+              }}
+              className="text-xs font-semibold text-gray-400 hover:text-red-500 px-2 py-1"
+            >
+              Очистить
+            </button>
+            <ThemeToggle />
+          </div>
         </div>
 
         {/* Free delivery progress */}
@@ -500,7 +507,7 @@ export default function CheckoutPage() {
                   'w-full flex items-start gap-3 p-3.5 rounded-2xl text-left transition-all',
                   isSelected
                     ? 'bg-brand/5 dark:bg-brand/10 border-2 border-brand'
-                    : 'bg-white dark:bg-card-dark border-2 border-transparent shadow-soft dark:shadow-none dark:border-white/10',
+                    : 'bg-white dark:bg-card-dark border-2 border-black/[0.05] shadow-soft dark:shadow-none dark:border-white/10',
                 )}
               >
                 <div

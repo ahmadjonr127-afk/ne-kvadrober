@@ -52,10 +52,13 @@ function ToastItem({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -20, scale: 0.95 }}
       className={cn(
-        'pointer-events-auto max-w-[398px] w-full rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 backdrop-blur-xl',
-        type === 'success' && 'bg-green-50/95 dark:bg-green-900/80 text-green-800 dark:text-green-200',
-        type === 'error' && 'bg-red-50/95 dark:bg-red-900/80 text-red-800 dark:text-red-200',
-        type === 'info' && 'bg-blue-50/95 dark:bg-blue-900/80 text-blue-800 dark:text-blue-200',
+        'pointer-events-auto max-w-[398px] w-full rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 backdrop-blur-xl border',
+        type === 'success' &&
+          'bg-green-50/95 border-green-200/80 text-green-800 dark:bg-emerald-950/90 dark:border-emerald-500/30 dark:text-emerald-200',
+        type === 'error' &&
+          'bg-red-50/95 border-red-200/80 text-red-800 dark:bg-rose-950/90 dark:border-rose-500/30 dark:text-rose-200',
+        type === 'info' &&
+          'bg-blue-50/95 border-blue-200/80 text-blue-800 dark:bg-slate-900/95 dark:border-sky-500/30 dark:text-sky-200',
       )}
     >
       <Icon size={18} className="shrink-0" />

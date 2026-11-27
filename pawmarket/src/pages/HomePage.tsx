@@ -6,9 +6,6 @@ import {
   ShieldCheck,
   Truck,
   Award,
-  Sun,
-  Moon,
-  Monitor,
   MessageCircle,
   Star,
   BadgeCheck,
@@ -19,11 +16,12 @@ import BannerCarousel from '../components/home/BannerCarousel';
 import StoryRail from '../components/home/StoryRail';
 import PetCard from '../components/common/PetCard';
 import SmartImage from '../components/common/SmartImage';
+import ThemeToggle from '../components/common/ThemeToggle';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
 import { pets } from '../data/pets';
 import { formatPrice } from '../utils/format';
-import type { CategoryId, ThemeMode } from '../types';
+import type { CategoryId } from '../types';
 
 const categories: {
   id: Exclude<CategoryId, 'all'>;
@@ -38,12 +36,6 @@ const categories: {
   { id: 'reptiles', label: 'Рептилии', emoji: '🦎', tileBg: 'from-teal-400 to-cyan-500' },
   { id: 'accessories', label: 'Аксессуары', emoji: '🎒', tileBg: 'from-sky-400 to-indigo-500' },
 ];
-
-const nextTheme: Record<ThemeMode, ThemeMode> = {
-  auto: 'light',
-  light: 'dark',
-  dark: 'auto',
-};
 
 const testimonials = [
   {
@@ -75,8 +67,6 @@ export default function HomePage() {
   const setSelectedPetId = useAppStore((s) => s.setSelectedPetId);
   const setMatchmakerOpen = useAppStore((s) => s.setMatchmakerOpen);
   const bonusPoints = useAppStore((s) => s.bonusPoints);
-  const themeMode = useAppStore((s) => s.themeMode);
-  const setThemeMode = useAppStore((s) => s.setThemeMode);
   const recentSearches = useAppStore((s) => s.recentSearches);
   const addRecentSearch = useAppStore((s) => s.addRecentSearch);
 
@@ -141,12 +131,11 @@ export default function HomePage() {
   };
 
   const initials = `${(user.first_name?.[0] ?? '').toUpperCase()}${(user.last_name?.[0] ?? '').toUpperCase()}`;
-  const ThemeIcon = themeMode === 'light' ? Sun : themeMode === 'dark' ? Moon : Monitor;
 
   return (
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom))] w-full min-w-0">
       {/* Sticky Telegram Header (lightweight blur + GPU layer for zero scroll lag) */}
-      <div className="sticky top-0 z-30 gpu-layer bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-sm border-b border-black/[0.04] dark:border-white/[0.06] px-4 py-3">
+      <div className="sticky top-0 z-30 gpu-layer bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-sm border-b border-black/[0.04] dark:border-white/[0.07] px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {user.photo_url ? (
@@ -177,16 +166,7 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={() => {
-                haptic.selection();
-                setThemeMode(nextTheme[themeMode]);
-              }}
-              aria-label="Переключить тему"
-              className="w-9 h-9 rounded-full bg-white dark:bg-card-dark border border-black/[0.06] dark:border-white/10 flex items-center justify-center text-gray-600 dark:text-gray-300 shadow-sm active:scale-90 transition-transform"
-            >
-              <ThemeIcon size={15} />
-            </button>
+            <ThemeToggle showLabel />
             <button
               onClick={() => {
                 haptic.impact('light');

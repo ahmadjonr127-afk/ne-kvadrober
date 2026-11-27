@@ -152,7 +152,7 @@ export default function OrderDetailModal({ order, onClose }: OrderDetailModalPro
                 {order.items.map((item) => (
                   <div
                     key={item.petId}
-                    className="flex items-center gap-3 p-2.5 rounded-2xl bg-gray-50 dark:bg-card-dark"
+                    className="flex items-center gap-3 p-2.5 rounded-2xl bg-gray-50 dark:bg-card-dark border border-black/[0.04] dark:border-white/[0.06]"
                   >
                     <SmartImage
                       src={item.image}
@@ -174,7 +174,7 @@ export default function OrderDetailModal({ order, onClose }: OrderDetailModalPro
                 ))}
               </div>
 
-              <div className="bg-gray-50 dark:bg-card-dark rounded-2xl p-3.5 space-y-2 text-xs">
+              <div className="bg-gray-50 dark:bg-card-dark rounded-2xl p-3.5 space-y-2 text-xs border border-black/[0.04] dark:border-white/[0.06]">
                 <div className="flex justify-between">
                   <span className="text-gray-500">Получатель</span>
                   <span className="font-semibold text-gray-900 dark:text-white">

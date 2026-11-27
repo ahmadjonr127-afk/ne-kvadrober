@@ -20,10 +20,19 @@ body {
 
 html {
   background-color: #F6F7FB;
+  color-scheme: light;
 }
 
 html.dark {
   background-color: #0B0F17;
+  color-scheme: dark;
+}
+
+/* Smooth transitions when switching between Day and Night modes */
+html.theme-switching,
+html.theme-switching body,
+html.theme-switching .theme-shell {
+  transition: background-color 280ms ease, color 220ms ease, border-color 220ms ease;
 }
 
 body {

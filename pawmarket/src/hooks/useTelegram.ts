@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useMemo, useRef } from 'react';
+import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import type { TelegramUser, TelegramWebApp } from '../types/telegram';
 import { useAppStore } from '../store/useAppStore';
 
@@ -13,6 +13,52 @@ const MOCK_TELEGRAM_USER: TelegramUser = {
 
 function getTg(): TelegramWebApp | undefined {
   return window.Telegram?.WebApp;
+}
+
+function resolveIsDark(
+  themeMode: 'auto' | 'light' | 'dark',
+  isTelegramEnv: boolean,
+  tg?: TelegramWebApp,
+): boolean {
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const autoDark = isTelegramEnv && tg ? tg.colorScheme === 'dark' : systemDark;
+  return themeMode === 'dark' || (themeMode === 'auto' && autoDark);
+}
+
+export function useTheme() {
+  const themeMode = useAppStore((s) => s.themeMode);
+  const setThemeMode = useAppStore((s) => s.setThemeMode);
+  const tg = useMemo(() => getTg(), []);
+  const isTelegramEnv = Boolean(tg?.initDataUnsafe?.user);
+
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    resolveIsDark(themeMode, isTelegramEnv, tg),
+  );
+
+  useEffect(() => {
+    const update = () => setIsDark(resolveIsDark(themeMode, isTelegramEnv, tg));
+    update();
+
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    mql.addEventListener('change', update);
+    tg?.onEvent('themeChanged', update);
+
+    return () => {
+      mql.removeEventListener('change', update);
+      tg?.offEvent('themeChanged', update);
+    };
+  }, [themeMode, isTelegramEnv, tg]);
+
+  const toggleDayNight = useCallback(() => {
+    const currentlyDark = resolveIsDark(themeMode, isTelegramEnv, tg);
+    document.documentElement.classList.add('theme-switching');
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('theme-switching');
+    }, 320);
+    setThemeMode(currentlyDark ? 'light' : 'dark');
+  }, [themeMode, isTelegramEnv, tg, setThemeMode]);
+
+  return { themeMode, isDark, setThemeMode, toggleDayNight, isTelegramEnv };
 }
 
 export function useTelegramInit() {
@@ -39,23 +85,32 @@ export function useTelegramInit() {
     };
 
     const syncTheme = () => {
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const autoDark = isTelegramEnv && tg ? tg.colorScheme === 'dark' : systemDark;
-      const isDark = themeMode === 'dark' || (themeMode === 'auto' && autoDark);
+      const isDark = resolveIsDark(themeMode, isTelegramEnv, tg);
+      const root = document.documentElement;
 
       if (isDark) {
-        document.documentElement.classList.add('dark');
+        root.classList.add('dark');
+        root.style.colorScheme = 'dark';
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0B0F17');
         if (isTelegramEnv && tg) {
-          tg.setHeaderColor('#0B0F17');
-          tg.setBackgroundColor('#0B0F17');
+          try {
+            tg.setHeaderColor('#0B0F17');
+            tg.setBackgroundColor('#0B0F17');
+          } catch {
+            // Ignore unsupported Telegram client methods
+          }
         }
       } else {
-        document.documentElement.classList.remove('dark');
+        root.classList.remove('dark');
+        root.style.colorScheme = 'light';
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#F6F7FB');
         if (isTelegramEnv && tg) {
-          tg.setHeaderColor('#F6F7FB');
-          tg.setBackgroundColor('#F6F7FB');
+          try {
+            tg.setHeaderColor('#F6F7FB');
+            tg.setBackgroundColor('#F6F7FB');
+          } catch {
+            // Ignore unsupported Telegram client methods
+          }
         }
       }
     };

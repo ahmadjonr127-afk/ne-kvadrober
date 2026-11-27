@@ -3,6 +3,7 @@ import { Search, X, SlidersHorizontal, ChevronDown, Scale, Sparkles } from 'luci
 import { motion, AnimatePresence } from 'framer-motion';
 import PetCard from '../components/common/PetCard';
 import CompareModal from '../components/common/CompareModal';
+import ThemeToggle from '../components/common/ThemeToggle';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
 import { pets } from '../data/pets';
@@ -195,6 +196,8 @@ export default function CatalogPage() {
             <Sparkles size={14} />
             Подбор
           </button>
+
+          <ThemeToggle className="w-11 h-11 rounded-2xl shrink-0" />
         </div>
 
         {/* Category chips */}
@@ -224,7 +227,7 @@ export default function CatalogPage() {
                     'text-[10px] px-1.5 py-0.5 rounded-full',
                     catalogCategory === chip.id
                       ? 'bg-white/20 text-white'
-                      : 'bg-gray-100 dark:bg-surface-dark text-gray-500 dark:text-gray-400',
+                      : 'bg-gray-100 dark:bg-white/[0.08] text-gray-500 dark:text-gray-300',
                   )}
                 >
                   {count}

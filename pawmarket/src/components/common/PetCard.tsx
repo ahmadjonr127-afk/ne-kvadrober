@@ -55,7 +55,7 @@ export default function PetCard({ pet, showCompare = true }: PetCardProps) {
   return (
     <div
       onClick={() => setSelectedPetId(pet.id)}
-      className="group card-contain bg-white dark:bg-card-dark rounded-3xl overflow-hidden shadow-soft dark:shadow-none border border-black/[0.04] dark:border-white/[0.08] cursor-pointer flex flex-col transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985]"
+      className="group card-contain bg-white dark:bg-card-dark rounded-3xl overflow-hidden shadow-soft dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] border border-black/[0.04] dark:border-white/[0.08] cursor-pointer flex flex-col transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985]"
     >
       <div className="relative aspect-square overflow-hidden">
         <SmartImage
@@ -167,7 +167,7 @@ export default function PetCard({ pet, showCompare = true }: PetCardProps) {
 
           {pet.compatibility[0] && (
             <div className="flex items-center gap-1 mt-1.5 overflow-hidden">
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 dark:bg-surface-dark text-gray-600 dark:text-gray-300 truncate">
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 dark:bg-white/[0.07] text-gray-600 dark:text-gray-300 truncate">
                 {pet.compatibility[0]}
               </span>
             </div>

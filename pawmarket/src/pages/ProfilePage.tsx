@@ -19,7 +19,7 @@ import SmartImage from '../components/common/SmartImage';
 import PetCard from '../components/common/PetCard';
 import OrderDetailModal from '../components/profile/OrderDetailModal';
 import { useAppStore } from '../store/useAppStore';
-import { useTelegram, useBackButton } from '../hooks/useTelegram';
+import { useTelegram, useBackButton, useTheme } from '../hooks/useTelegram';
 import { pets } from '../data/pets';
 import { formatPrice } from '../utils/format';
 import { cn } from '../utils/cn';
@@ -51,8 +51,7 @@ export default function ProfilePage() {
   const orders = useAppStore((s) => s.orders);
   const favorites = useAppStore((s) => s.favorites);
   const bonusPoints = useAppStore((s) => s.bonusPoints);
-  const themeMode = useAppStore((s) => s.themeMode);
-  const setThemeMode = useAppStore((s) => s.setThemeMode);
+  const { themeMode, isDark, setThemeMode, isTelegramEnv } = useTheme();
   const savedAddresses = useAppStore((s) => s.savedAddresses);
   const addAddress = useAppStore((s) => s.addAddress);
   const removeAddress = useAppStore((s) => s.removeAddress);
@@ -97,10 +96,19 @@ export default function ProfilePage() {
   };
 
   const themeModes: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
-    { id: 'auto', label: 'Авто ТГ', icon: Monitor },
-    { id: 'light', label: 'Светлая', icon: Sun },
-    { id: 'dark', label: 'Тёмная', icon: Moon },
+    { id: 'auto', label: 'Авто', icon: Monitor },
+    { id: 'light', label: 'Дневная', icon: Sun },
+    { id: 'dark', label: 'Ночная', icon: Moon },
   ];
+
+  const handleSelectTheme = (mode: ThemeMode) => {
+    haptic.selection();
+    document.documentElement.classList.add('theme-switching');
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('theme-switching');
+    }, 320);
+    setThemeMode(mode);
+  };
 
   return (
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
@@ -439,28 +447,59 @@ export default function ProfilePage() {
             Настройки и помощь
           </h2>
 
-          <div className="bg-white dark:bg-card-dark rounded-2xl p-4 shadow-soft dark:shadow-none border border-black/[0.05] dark:border-white/[0.08]">
-            <span className="text-sm font-semibold text-gray-900 dark:text-white mb-3 block">
-              Тема оформления
-            </span>
-            <div className="flex bg-gray-100 dark:bg-surface-dark rounded-xl p-1">
+          <div className="bg-white dark:bg-card-dark rounded-2xl p-4 shadow-soft dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] border border-black/[0.05] dark:border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-sm font-semibold text-gray-900 dark:text-white block">
+                  Дневной и ночной режим
+                </span>
+                <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                  {themeMode === 'auto'
+                    ? isTelegramEnv
+                      ? 'Подстраивается под тему Telegram'
+                      : 'Подстраивается под тему устройства'
+                    : themeMode === 'light'
+                      ? 'Светлое дневное оформление'
+                      : 'Тёмное ночное оформление для глаз'}
+                </span>
+              </div>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 border',
+                  isDark
+                    ? 'bg-indigo-500/15 text-indigo-300 border-indigo-400/25'
+                    : 'bg-amber-50 text-amber-700 border-amber-200/70',
+                )}
+              >
+                {isDark ? <Moon size={12} /> : <Sun size={12} />}
+                {isDark ? 'Ночь' : 'День'}
+              </span>
+            </div>
+
+            <div className="flex bg-gray-100 dark:bg-surface-dark rounded-xl p-1 border border-black/[0.03] dark:border-white/[0.05]">
               {themeModes.map((mode) => {
                 const Icon = mode.icon;
+                const active = themeMode === mode.id;
                 return (
                   <button
                     key={mode.id}
-                    onClick={() => {
-                      haptic.selection();
-                      setThemeMode(mode.id);
-                    }}
+                    onClick={() => handleSelectTheme(mode.id)}
                     className={cn(
                       'flex-1 flex items-center justify-center gap-1.5 py-2 px-1 rounded-lg text-xs font-semibold transition-all min-h-[42px]',
-                      themeMode === mode.id
-                        ? 'bg-white dark:bg-card-dark text-gray-900 dark:text-white shadow-sm'
-                        : 'text-gray-500 dark:text-gray-400',
+                      active
+                        ? 'bg-white dark:bg-card-dark text-gray-900 dark:text-white shadow-sm dark:ring-1 dark:ring-white/10'
+                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200',
                     )}
                   >
-                    <Icon size={14} className="shrink-0" />
+                    <Icon
+                      size={14}
+                      className={cn(
+                        'shrink-0',
+                        active && mode.id === 'light' && 'text-amber-500',
+                        active && mode.id === 'dark' && 'text-indigo-400',
+                        active && mode.id === 'auto' && 'text-brand',
+                      )}
+                    />
                     <span className="truncate">{mode.label}</span>
                   </button>
                 );
