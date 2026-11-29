@@ -4,45 +4,32 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
-      colors: {
-        brand: {
-          DEFAULT: '#FF6B35',
-          light: '#FF8E53',
-          dark: '#E55A25',
-        },
-        surface: {
-          light: '#F6F7FB',
-          dark: '#0B0F17',
-        },
-        card: {
-          light: '#FFFFFF',
-          dark: '#141923',
-        },
-        tg: {
-          blue: '#2AABEE',
-        },
-      },
       fontFamily: {
-        sans: [
-          'Inter',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          'SF Pro Display',
-          'Segoe UI',
-          'sans-serif',
-        ],
-        display: [
-          'Manrope',
-          'Inter',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          'sans-serif',
-        ],
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'system-ui', 'sans-serif'],
+      },
+      colors: {
+        lapki: {
+          bg: 'var(--bg-canvas)',
+          card: 'var(--bg-card)',
+          elevated: 'var(--bg-elevated)',
+          soft: 'var(--bg-soft)',
+          ink: 'var(--text-primary)',
+          muted: 'var(--text-secondary)',
+          subtle: 'var(--text-tertiary)',
+          accent: 'var(--accent)',
+          accentDeep: 'var(--accent-deep)',
+          accentSoft: 'var(--accent-soft)',
+          emerald: 'var(--emerald)',
+          emeraldSoft: 'var(--emerald-soft)',
+          azure: 'var(--azure)',
+          azureSoft: 'var(--azure-soft)',
+          coral: '#FF453A',
+        },
       },
       boxShadow: {
-        'soft': '0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 8px -2px rgba(15, 23, 42, 0.04)',
-        'glow': '0 10px 30px -5px rgba(255, 107, 53, 0.35)',
-        'card-hover': '0 14px 32px -8px rgba(15, 23, 42, 0.12)',
+        'glass-dock': '0 14px 36px -6px rgba(0, 0, 0, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.72)',
+        'glass-card': '0 8px 28px -4px rgba(0, 0, 0, 0.06)',
+        'cta-orange': '0 10px 26px -4px rgba(255, 107, 53, 0.38)',
       },
     },
   },

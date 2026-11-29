@@ -2,116 +2,156 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --tg-viewport-stable-height: 100dvh;
+@layer base {
+  :root {
+    --bg-canvas: #f9f9fb;
+    --bg-card: #ffffff;
+    --bg-elevated: #f3f3f5;
+    --bg-soft: #eeeef0;
+    --text-primary: #1a1c1d;
+    --text-secondary: #5e636e;
+    --text-tertiary: #8e929c;
+    --accent: #ff6b35;
+    --accent-deep: #ab3500;
+    --accent-soft: #ffdbd0;
+    --emerald: #006e28;
+    --emerald-soft: rgba(8, 177, 70, 0.14);
+    --azure: #0058bc;
+    --azure-soft: #d8e2ff;
+    --glass-surface: rgba(255, 255, 255, 0.84);
+    --glass-border: rgba(255, 255, 255, 0.85);
+    --hairline: rgba(26, 28, 29, 0.08);
+    --tg-viewport-stable-height: 100vh;
+  }
+
+  .dark {
+    --bg-canvas: #000000;
+    --bg-card: #1c1c1e;
+    --bg-elevated: #2c2c2e;
+    --bg-soft: #151517;
+    --text-primary: #ffffff;
+    --text-secondary: #98989d;
+    --text-tertiary: #636366;
+    --accent: #ff6b35;
+    --accent-deep: #ff8559;
+    --accent-soft: rgba(255, 107, 53, 0.16);
+    --emerald: #30d158;
+    --emerald-soft: rgba(48, 209, 88, 0.16);
+    --azure: #409cff;
+    --azure-soft: rgba(64, 156, 255, 0.16);
+    --glass-surface: rgba(28, 28, 30, 0.82);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --hairline: rgba(255, 255, 255, 0.09);
+  }
+
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+    scroll-behavior: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+}
+
+.price-numeral {
   font-variant-numeric: tabular-nums;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-  overscroll-behavior-y: none;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-html {
-  background-color: #F6F7FB;
-  color-scheme: light;
-}
-
-html.dark {
-  background-color: #0B0F17;
-  color-scheme: dark;
-}
-
-/* Smooth transitions when switching between Day and Night modes */
-html.theme-switching,
-html.theme-switching body,
-html.theme-switching .theme-shell {
-  transition: background-color 280ms ease, color 220ms ease, border-color 220ms ease;
-}
-
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
-  min-height: 100dvh;
-  min-height: var(--tg-viewport-stable-height, 100dvh);
-}
-
-h1,
-h2,
-h3,
-.font-display {
-  font-family: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-/* Hide scrollbar for quick-scroll containers */
-.scrollbar-none {
+.no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
 
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
+/* Liquid Glass for stationary / fixed chrome (never placed on repeating list items) */
+.glass-capsule {
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    0 12px 32px -6px rgba(0, 0, 0, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
 }
 
-/* Promote sticky/fixed bars onto their own GPU compositor layer */
+.dark .glass-capsule {
+  box-shadow:
+    0 14px 36px -6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glass-bar {
+  background: var(--glass-surface);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border-bottom: 1px solid var(--hairline);
+}
+
+/* Performance containment & GPU promotion for 120fps scrolling */
 .gpu-layer {
   transform: translateZ(0);
-  backface-visibility: hidden;
 }
 
-/* Isolate card paint/layout so scrolling stays 60-120fps */
 .card-contain {
   contain: layout style paint;
 }
 
-/* Subtle metallic sheen sweep for VIP card */
-@keyframes sheen {
-  0% {
-    transform: translateX(-120%) skewX(-18deg);
-  }
-
-  45%, 100% {
-    transform: translateX(220%) skewX(-18deg);
-  }
-
-}
-
-.animate-sheen {
-  animation: sheen 5.5s ease-in-out infinite;
-}
-
-/* Shimmer skeleton animation */
-@keyframes shimmer {
-  0% {
-    background-position: -400px 0;
-  }
-
-  100% {
-    background-position: 400px 0;
-  }
-}
-
-.skeleton-shimmer {
-  background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 37%, #e5e7eb 63%);
-  background-size: 800px 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
-}
-
-.dark .skeleton-shimmer {
-  background: linear-gradient(90deg, #1e293b 25%, #334155 37%, #1e293b 63%);
-  background-size: 800px 100%;
-}
-
-/* Input masks */
-input[type='tel'],
-input[type='text'],
-input[type='number'] {
+/* Clean custom range input overlay styling */
+input[type='range'].lapki-range {
   -webkit-appearance: none;
-  -moz-appearance: none;
   appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+input[type='range'].lapki-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 5px solid #ff6b35;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+input[type='range'].lapki-range::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+}
+
+input[type='range'].lapki-range::-moz-range-thumb {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 5px solid #ff6b35;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
 }

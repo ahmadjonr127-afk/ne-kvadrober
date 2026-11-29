@@ -12,10 +12,13 @@ export interface TelegramWebApp {
   ready: () => void;
   expand: () => void;
   close: () => void;
+  enableClosingConfirmation?: () => void;
   disableVerticalSwipes?: () => void;
   setHeaderColor: (color: string) => void;
   setBackgroundColor: (color: string) => void;
   openTelegramLink: (url: string) => void;
+  openLink?: (url: string) => void;
+  initData?: string;
   initDataUnsafe?: {
     user?: TelegramUser;
   };

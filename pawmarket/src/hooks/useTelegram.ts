@@ -1,203 +1,178 @@
-import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
-import type { TelegramUser, TelegramWebApp } from '../types/telegram';
+import { useEffect, useCallback, useMemo } from 'react';
+import type { TelegramWebApp } from '../types/telegram';
 import { useAppStore } from '../store/useAppStore';
-
-const MOCK_TELEGRAM_USER: TelegramUser = {
-  id: 749201845,
-  first_name: 'Алексей',
-  last_name: 'Смирнов',
-  username: 'alex_paw',
-  is_premium: true,
-  photo_url: undefined,
-};
 
 function getTg(): TelegramWebApp | undefined {
   return window.Telegram?.WebApp;
 }
 
-function resolveIsDark(
-  themeMode: 'auto' | 'light' | 'dark',
-  isTelegramEnv: boolean,
-  tg?: TelegramWebApp,
-): boolean {
-  const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const autoDark = isTelegramEnv && tg ? tg.colorScheme === 'dark' : systemDark;
-  return themeMode === 'dark' || (themeMode === 'auto' && autoDark);
-}
-
-export function useTheme() {
-  const themeMode = useAppStore((s) => s.themeMode);
-  const setThemeMode = useAppStore((s) => s.setThemeMode);
-  const tg = useMemo(() => getTg(), []);
-  const isTelegramEnv = Boolean(tg?.initDataUnsafe?.user);
-
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    resolveIsDark(themeMode, isTelegramEnv, tg),
-  );
-
-  useEffect(() => {
-    const update = () => setIsDark(resolveIsDark(themeMode, isTelegramEnv, tg));
-    update();
-
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    mql.addEventListener('change', update);
-    tg?.onEvent('themeChanged', update);
-
-    return () => {
-      mql.removeEventListener('change', update);
-      tg?.offEvent('themeChanged', update);
-    };
-  }, [themeMode, isTelegramEnv, tg]);
-
-  const toggleDayNight = useCallback(() => {
-    const currentlyDark = resolveIsDark(themeMode, isTelegramEnv, tg);
-    document.documentElement.classList.add('theme-switching');
-    window.setTimeout(() => {
-      document.documentElement.classList.remove('theme-switching');
-    }, 320);
-    setThemeMode(currentlyDark ? 'light' : 'dark');
-  }, [themeMode, isTelegramEnv, tg, setThemeMode]);
-
-  return { themeMode, isDark, setThemeMode, toggleDayNight, isTelegramEnv };
-}
-
 export function useTelegramInit() {
   const themeMode = useAppStore((s) => s.themeMode);
-  const tg = useMemo(() => getTg(), []);
-  const isTelegramEnv = Boolean(tg?.initDataUnsafe?.user);
 
   useEffect(() => {
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      tg.disableVerticalSwipes?.();
-    }
-  }, [tg]);
+    const tg = getTg();
 
-  useEffect(() => {
-    const syncViewport = () => {
-      if (tg?.viewportStableHeight) {
-        document.documentElement.style.setProperty(
-          '--tg-viewport-stable-height',
-          `${tg.viewportStableHeight}px`,
-        );
-      }
-    };
-
-    const syncTheme = () => {
-      const isDark = resolveIsDark(themeMode, isTelegramEnv, tg);
+    const applyTheme = () => {
       const root = document.documentElement;
-
-      if (isDark) {
-        root.classList.add('dark');
-        root.style.colorScheme = 'dark';
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0B0F17');
-        if (isTelegramEnv && tg) {
-          try {
-            tg.setHeaderColor('#0B0F17');
-            tg.setBackgroundColor('#0B0F17');
-          } catch {
-            // Ignore unsupported Telegram client methods
-          }
-        }
+      let isDark = false;
+      if (themeMode === 'dark') {
+        isDark = true;
+      } else if (themeMode === 'light') {
+        isDark = false;
       } else {
-        root.classList.remove('dark');
-        root.style.colorScheme = 'light';
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#F6F7FB');
-        if (isTelegramEnv && tg) {
-          try {
-            tg.setHeaderColor('#F6F7FB');
-            tg.setBackgroundColor('#F6F7FB');
-          } catch {
-            // Ignore unsupported Telegram client methods
-          }
+        const tgScheme = tg?.colorScheme;
+        isDark = tgScheme
+          ? tgScheme === 'dark'
+          : window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+      }
+
+      root.classList.toggle('dark', isDark);
+      const canvasHex = isDark ? '#000000' : '#f9f9fb';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvasHex);
+      if (tg) {
+        try {
+          tg.setHeaderColor?.(canvasHex);
+          tg.setBackgroundColor?.(canvasHex);
+        } catch {
+          // Safe fallback for older WebApp clients
         }
       }
     };
 
-    syncTheme();
-    syncViewport();
+    applyTheme();
 
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    mql.addEventListener('change', syncTheme);
+    const mediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+    mediaQuery?.addEventListener?.('change', applyTheme);
 
     if (tg) {
-      tg.onEvent('themeChanged', syncTheme);
-      tg.onEvent('viewportChanged', syncViewport);
+      try {
+        tg.ready();
+        tg.expand();
+        tg.enableClosingConfirmation?.();
+        tg.onEvent('themeChanged', applyTheme);
+      } catch {
+        // Safe standalone fallback
+      }
     }
+
+    const syncViewport = () => {
+      const height = tg?.viewportStableHeight || window.innerHeight;
+      document.documentElement.style.setProperty('--tg-viewport-stable-height', `${height}px`);
+    };
+
+    syncViewport();
+    tg?.onEvent('viewportChanged', syncViewport);
+    window.addEventListener('resize', syncViewport);
 
     return () => {
-      mql.removeEventListener('change', syncTheme);
-      if (tg) {
-        tg.offEvent('themeChanged', syncTheme);
-        tg.offEvent('viewportChanged', syncViewport);
-      }
+      mediaQuery?.removeEventListener?.('change', applyTheme);
+      tg?.offEvent('themeChanged', applyTheme);
+      tg?.offEvent('viewportChanged', syncViewport);
+      window.removeEventListener('resize', syncViewport);
     };
-  }, [tg, isTelegramEnv, themeMode]);
+  }, [themeMode]);
 }
 
 export function useTelegram() {
-  const tg = useMemo(() => getTg(), []);
-  const isTelegramEnv = Boolean(tg?.initDataUnsafe?.user);
+  const tg = getTg();
+  const isTelegramEnv = Boolean(tg?.initData);
+  const profile = useAppStore((s) => s.profile);
 
-  const user: TelegramUser = useMemo(() => {
-    return tg?.initDataUnsafe?.user ?? MOCK_TELEGRAM_USER;
-  }, [tg]);
+  const user = useMemo(() => {
+    const tgUser = tg?.initDataUnsafe?.user;
+    if (tgUser) {
+      const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ');
+      return {
+        id: tgUser.id,
+        firstName: tgUser.first_name,
+        fullName: fullName || profile.name,
+        username: tgUser.username ? `@${tgUser.username}` : profile.username,
+        photoUrl: tgUser.photo_url || profile.avatarUrl,
+      };
+    }
+    return {
+      id: 9042817,
+      firstName: profile.name.split(' ')[0] || 'Алексей',
+      fullName: profile.name,
+      username: profile.username,
+      photoUrl: profile.avatarUrl,
+    };
+  }, [tg, profile.name, profile.username, profile.avatarUrl]);
 
   const haptic = useMemo(
     () => ({
-      impact: (style: 'light' | 'medium' | 'heavy') => {
-        if (isTelegramEnv) {
-          tg?.HapticFeedback?.impactOccurred(style);
+      impact: (style: 'light' | 'medium' | 'heavy' | 'soft' = 'light') => {
+        try {
+          getTg()?.HapticFeedback?.impactOccurred(style);
+        } catch {
+          // noop outside TG
         }
       },
       selection: () => {
-        if (isTelegramEnv) {
-          tg?.HapticFeedback?.selectionChanged();
+        try {
+          getTg()?.HapticFeedback?.selectionChanged();
+        } catch {
+          // noop outside TG
         }
       },
-      notification: (type: 'success' | 'error' | 'warning') => {
-        if (isTelegramEnv) {
-          tg?.HapticFeedback?.notificationOccurred(type);
+      notification: (type: 'error' | 'success' | 'warning' = 'success') => {
+        try {
+          getTg()?.HapticFeedback?.notificationOccurred(type);
+        } catch {
+          // noop outside TG
         }
       },
     }),
-    [tg, isTelegramEnv],
+    [],
   );
 
-  const openTelegramLink = useCallback(
-    (url: string) => {
-      if (isTelegramEnv && tg) {
-        tg.openTelegramLink(url);
-      } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
-    },
-    [tg, isTelegramEnv],
-  );
+  const openTelegramLink = useCallback((url: string) => {
+    const currentTg = getTg();
+    if (currentTg?.openTelegramLink && url.startsWith('https://t.me/')) {
+      currentTg.openTelegramLink(url);
+    } else if (currentTg?.openLink) {
+      currentTg.openLink(url);
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }, []);
 
-  return { tg, isTelegramEnv, user, haptic, openTelegramLink };
+  const closeApp = useCallback(() => {
+    const currentTg = getTg();
+    if (currentTg?.close) {
+      currentTg.close();
+    }
+  }, []);
+
+  return {
+    tg,
+    isTelegramEnv,
+    user,
+    haptic,
+    openTelegramLink,
+    closeApp,
+  };
 }
 
 export function useBackButton(isVisible: boolean, onBack: () => void) {
-  const tg = useMemo(() => getTg(), []);
-  const isTelegramEnv = Boolean(tg?.initDataUnsafe?.user);
-  const callbackRef = useRef(onBack);
-
   useEffect(() => {
-    callbackRef.current = onBack;
-  }, [onBack]);
+    const tg = getTg();
+    if (!tg?.BackButton) return;
 
-  useEffect(() => {
-    if (!tg || !isTelegramEnv || !isVisible) return;
-
-    const handler = () => callbackRef.current();
-    tg.BackButton.show();
-    tg.BackButton.onClick(handler);
+    if (isVisible) {
+      tg.BackButton.show();
+      tg.BackButton.onClick(onBack);
+    } else {
+      tg.BackButton.hide();
+    }
 
     return () => {
-      tg.BackButton.offClick(handler);
-      tg.BackButton.hide();
+      try {
+        tg.BackButton.offClick(onBack);
+        if (isVisible) tg.BackButton.hide();
+      } catch {
+        // noop
+      }
     };
-  }, [tg, isTelegramEnv, isVisible]);
+  }, [isVisible, onBack]);
 }

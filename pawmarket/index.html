@@ -1,88 +1,74 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#F6F7FB" />
-    <title>PawMarket — Бутик премиальных питомцев</title>
-    <script>
-      (function () {
-        try {
-          var mode = 'auto';
-          var raw = localStorage.getItem('pawmarket-storage-v2');
-          if (raw) {
-            var parsed = JSON.parse(raw);
-            if (parsed && parsed.state && parsed.state.themeMode) {
-              mode = parsed.state.themeMode;
-            }
-          }
-          var tg = window.Telegram && window.Telegram.WebApp;
-          var hasTgUser = Boolean(tg && tg.initDataUnsafe && tg.initDataUnsafe.user);
-          var autoDark = hasTgUser
-            ? tg.colorScheme === 'dark'
-            : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var isDark = mode === 'dark' || (mode === 'auto' && autoDark);
-          var root = document.documentElement;
-          root.classList.toggle('dark', isDark);
-          root.style.colorScheme = isDark ? 'dark' : 'light';
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', isDark ? '#0B0F17' : '#F6F7FB');
-        } catch (e) {}
-      })();
-    </script>
+
+    <meta name="theme-color" content="#f9f9fb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Лапки — проверенные питомцы и питомники</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-    <script data-vite-dev-fallback>
+    <script>
       (function () {
-        // When opened directly via Live Server or file:// instead of Vite dev server,
-        // redirect seamlessly to the compiled standalone build in ./dist/index.html.
-        var isViteDev = Boolean(document.querySelector('script[src*="@vite/client"]'));
-        if (isViteDev) return;
-
-        window.setTimeout(function () {
-          if (window.__PAWMARKET_BOOTED__) return;
-
-          if (window.location.protocol === 'file:') {
-            window.location.replace('./dist/index.html');
-            return;
+        try {
+          var raw = localStorage.getItem('lapki-storage-v1');
+          var themeMode = raw ? JSON.parse(raw)?.state?.themeMode : 'light';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var tgScheme = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp.colorScheme : null;
+          var isDark = themeMode === 'dark' || (themeMode === 'auto' && (tgScheme ? tgScheme === 'dark' : prefersDark));
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#000000');
           }
-
-          fetch('./dist/index.html', { method: 'HEAD' })
-            .then(function (res) {
-              if (res.ok) {
-                window.location.replace('./dist/index.html');
-              } else {
-                showHint();
-              }
-            })
-            .catch(showHint);
-
-          function showHint() {
-            var root = document.getElementById('root');
-            if (!root || window.__PAWMARKET_BOOTED__) return;
-            root.innerHTML =
-              '<div style="font-family:Inter,system-ui,sans-serif;max-width:460px;margin:64px auto;padding:28px;border-radius:24px;background:#fff;box-shadow:0 20px 50px rgba(15,23,42,.08);text-align:center">' +
-              '<div style="font-size:40px;margin-bottom:12px">🐾</div>' +
-              '<h1 style="font-size:20px;margin:0 0 8px;color:#0f172a">PawMarket — проект Vite + React</h1>' +
-              '<p style="font-size:14px;color:#475569;line-height:1.5;margin:0 0 18px">Откройте собранную версию <b>./dist/index.html</b> или запустите <code>npm run dev</code> в папке <code>pawmarket</code>.</p>' +
-              '<a href="./dist/index.html" style="display:inline-block;background:linear-gradient(135deg,#FF6B35,#FF8E53);color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:14px">Открыть PawMarket</a>' +
-              '</div>';
-          }
-        }, 350);
+        } catch (e) {}
       })();
     </script>
+    <script src="https://telegram.org/js/telegram-web-app.js" async></script>
+  </head>
+  <body class="antialiased selection:bg-[#FF6B35]/20">
+    <div id="root">
+      <div
+        id="boot-loader"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;padding:24px;"
+      >
+        <div
+          style="width:56px;height:56px;border-radius:18px;background:linear-gradient(135deg,#FF6B35,#AB3500);display:flex;align-items:center;justify-content:center;color:white;font-size:26px;box-shadow:0 12px 28px rgba(255,107,53,0.35);"
+        >
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 13.5c-2.33 0-4.32 1.34-4.87 3.25-.33 1.15.42 2.25 1.62 2.25h6.5c1.2 0 1.95-1.1 1.62-2.25-.55-1.91-2.54-3.25-4.87-3.25zM6.5 12c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm11 0c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-7.5-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 0c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z"/>
+          </svg>
+        </div>
+        <div id="boot-title" style="font-size:17px;font-weight:700;letter-spacing:-0.01em;">
+          Загружаем витрину «Лапки»…
+        </div>
+        <div id="boot-hint" style="font-size:13px;opacity:0.65;max-width:320px;line-height:1.45;">
+          Проверяем сертификаты РКФ и эскроу-каналы.
+        </div>
+      </div>
+    </div>
+    <script data-vite-dev-fallback>
+      setTimeout(function () {
+        var loader = document.getElementById('boot-loader');
+        if (!loader) return;
+        var title = document.getElementById('boot-title');
+        var hint = document.getElementById('boot-hint');
+        if (title) title.textContent = 'Откройте собранную версию через Live Server';
+        if (hint) {
+          hint.innerHTML =
+            'Для просмотра через Live Server (порт 5500) без <code>npm run dev</code> откройте собранный файл <a href="./dist/index.html" style="color:#FF6B35;font-weight:700;text-decoration:underline;">pawmarket/dist/index.html</a>.';
+        }
+      }, 900);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

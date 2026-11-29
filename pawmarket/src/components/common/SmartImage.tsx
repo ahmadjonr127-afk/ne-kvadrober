@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { getImageFallback } from '../../utils/imageFallback';
 import { cn } from '../../utils/cn';
 
@@ -8,6 +8,7 @@ interface SmartImageProps {
   category?: string;
   className?: string;
   imgClassName?: string;
+  eager?: boolean;
 }
 
 export default function SmartImage({
@@ -16,37 +17,31 @@ export default function SmartImage({
   category = 'dogs',
   className,
   imgClassName,
+  eager = false,
 }: SmartImageProps) {
-  const [imgState, setImgState] = useState<{ src: string; loaded: boolean; error: boolean }>({
+  const [state, setState] = useState<{ src: string; loaded: boolean; error: boolean }>({
     src,
     loaded: false,
     error: false,
   });
 
-  const loaded = imgState.src === src && imgState.loaded;
-  const error = imgState.src === src && imgState.error;
+  const loaded = state.src === src && state.loaded;
+  const error = state.src === src && state.error;
 
-  const handleLoad = useCallback(
-    () => setImgState({ src, loaded: true, error: false }),
-    [src],
-  );
-  const handleError = useCallback(
-    () => setImgState({ src, loaded: false, error: true }),
-    [src],
-  );
+  const handleLoad = useCallback(() => setState({ src, loaded: true, error: false }), [src]);
+  const handleError = useCallback(() => setState({ src, loaded: false, error: true }), [src]);
 
   const fallback = getImageFallback(category);
 
   return (
-    <div className={cn('relative overflow-hidden bg-gray-100 dark:bg-gray-800', className)}>
-      {!loaded && !error && <div className="absolute inset-0 skeleton-shimmer" />}
+    <div className={cn('relative overflow-hidden bg-lapki-elevated', className)}>
       <img
         src={error ? fallback : src}
         alt={alt}
         onLoad={handleLoad}
         onError={handleError}
         decoding="async"
-        loading="lazy"
+        loading={eager ? 'eager' : 'lazy'}
         className={cn(
           'w-full h-full object-cover transition-opacity duration-200',
           loaded || error ? 'opacity-100' : 'opacity-0',

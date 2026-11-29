@@ -1,0 +1,108 @@
+import { BadgeCheck, ChevronLeft, Moon, Sun } from 'lucide-react';
+import { useAppStore } from '../../store/useAppStore';
+import { useTelegram } from '../../hooks/useTelegram';
+
+interface TopAppBarProps {
+  title: string;
+  showBack?: boolean;
+  onBack?: () => void;
+  rightAction?: React.ReactNode;
+}
+
+export default function TopAppBar({
+  title,
+  showBack = false,
+  onBack,
+  rightAction,
+}: TopAppBarProps) {
+  const themeMode = useAppStore((s) => s.themeMode);
+  const cycleThemeMode = useAppStore((s) => s.cycleThemeMode);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const profile = useAppStore((s) => s.profile);
+  const showToast = useAppStore((s) => s.showToast);
+  const { isTelegramEnv, closeApp, haptic } = useTelegram();
+
+  const isDarkActive =
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+
+  const handleLeftClick = () => {
+    haptic.selection();
+    if (showBack && onBack) {
+      onBack();
+      return;
+    }
+    if (isTelegramEnv) {
+      closeApp();
+    } else {
+      showToast('Мини-приложение «Лапки» активно', 'info');
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-40 pt-safe glass-bar">
+      <div className="h-14 max-w-[440px] mx-auto px-4 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={handleLeftClick}
+          className="min-h-[44px] min-w-[68px] -ml-1.5 px-1.5 flex items-center gap-0.5 text-[15px] font-medium text-lapki-azure active:opacity-65 transition-opacity"
+        >
+          {showBack ? (
+            <>
+              <ChevronLeft className="w-5 h-5 -ml-1" strokeWidth={2.2} />
+              <span>Назад</span>
+            </>
+          ) : (
+            <span>Закрыть</span>
+          )}
+        </button>
+
+        <div className="flex items-center justify-center gap-1.5 min-w-0">
+          <span className="text-[16px] font-bold tracking-tight text-lapki-ink truncate">
+            {title}
+          </span>
+          <BadgeCheck
+            className="w-[17px] h-[17px] shrink-0 text-lapki-emerald"
+            strokeWidth={2.2}
+          />
+        </div>
+
+        <div className="min-w-[68px] flex items-center justify-end gap-1.5">
+          {rightAction ?? (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.selection();
+                cycleThemeMode();
+              }}
+              aria-label={`Сменить тему (сейчас: ${themeMode})`}
+              title={`Тема: ${themeMode === 'dark' ? 'Тёмная' : themeMode === 'light' ? 'Светлая' : 'Авто'}`}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-lapki-ink hover:bg-lapki-elevated active:scale-95 transition-all"
+            >
+              {isDarkActive || themeMode === 'dark' ? (
+                <Sun className="w-[18px] h-[18px] text-amber-400" strokeWidth={2} />
+              ) : (
+                <Moon className="w-[18px] h-[18px] text-lapki-muted" strokeWidth={2} />
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              haptic.selection();
+              setActiveTab('profile');
+            }}
+            aria-label="Открыть профиль"
+            className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-lapki-accent/30 bg-lapki-accent shrink-0 active:scale-95 transition-transform"
+          >
+            <img
+              src={profile.avatarUrl}
+              alt={profile.name}
+              className="w-full h-full object-cover"
+              decoding="async"
+            />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}

@@ -1,13 +1,35 @@
-const categoryIcons: Record<string, string> = {
-  dogs: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="20" fill="url(#gd)"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">🐕</text><defs><linearGradient id="gd" x1="0" y1="0" x2="100" y2="100"><stop stop-color="#FF6B35"/><stop offset="1" stop-color="#FF8E53"/></linearGradient></defs></svg>`,
-  cats: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="20" fill="url(#gc)"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">🐈</text><defs><linearGradient id="gc" x1="0" y1="0" x2="100" y2="100"><stop stop-color="#A78BFA"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs></svg>`,
-  birds: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="20" fill="url(#gb)"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">🦜</text><defs><linearGradient id="gb" x1="0" y1="0" x2="100" y2="100"><stop stop-color="#34D399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs></svg>`,
-  rodents: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="20" fill="url(#gr)"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">🐹</text><defs><linearGradient id="gr" x1="0" y1="0" x2="100" y2="100"><stop stop-color="#FBBF24"/><stop offset="1" stop-color="#F59E0B"/></linearGradient></defs></svg>`,
-  reptiles: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="20" fill="url(#ge)"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">🦎</text><defs><linearGradient id="ge" x1="0" y1="0" x2="100" y2="100"><stop stop-color="#2DD4BF"/><stop offset="1" stop-color="#0D9488"/></linearGradient></defs></svg>`,
-  accessories: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><rect width="100" height="100" rx="20" fill="url(#ga)"/><text x="50" y="62" font-size="40" text-anchor="middle" fill="white">🎒</text><defs><linearGradient id="ga" x1="0" y1="0" x2="100" y2="100"><stop stop-color="#60A5FA"/><stop offset="1" stop-color="#3B82F6"/></linearGradient></defs></svg>`,
+const DEFAULT_VECTOR = {
+  bg1: '#FF6B35',
+  bg2: '#AB3500',
+  path: 'M32 34c-9 0-16 6.2-16 13.5 0 4.6 3.5 7.5 8 7.5 3 0 5-1.1 8-1.1s5 1.1 8 1.1c4.5 0 8-2.9 8-7.5C48 40.2 41 34 32 34zm-13-4c2.8 0 5-2.7 5-6s-2.2-6-5-6-5 2.7-5 6 2.2 6 5 6zm26 0c2.8 0 5-2.7 5-6s-2.2-6-5-6-5 2.7-5 6 2.2 6 5 6zm-19-8c2.6 0 4.6-2.5 4.6-5.5S28.6 11 26 11s-4.6 2.5-4.6 5.5S23.4 22 26 22zm12 0c2.6 0 4.6-2.5 4.6-5.5S40.6 11 38 11s-4.6 2.5-4.6 5.5S35.4 22 38 22z',
+};
+
+const categoryVectors: Record<string, { bg1: string; bg2: string; path: string }> = {
+  dogs: DEFAULT_VECTOR,
+  cats: {
+    bg1: '#0070EB',
+    bg2: '#004493',
+    path: 'M18 16l9 7.5c1.5-.6 3.2-1 5-1s3.5.4 5 1L46 16l-2.5 13c1.6 2.3 2.5 5 2.5 8 0 8.3-6.3 15-14 15s-14-6.7-14-15c0-3 .9-5.7 2.5-8L18 16zm9 20a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zm10 0a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z',
+  },
+  birds: {
+    bg1: '#08B146',
+    bg2: '#006E28',
+    path: 'M46 22c-2.5 0-4.8.9-6.6 2.4-2.8-5.5-8.5-9.4-15.4-9.4v5c4.7 0 8.8 2.8 10.6 6.8L18 43h10l9-8.5c2.3 3.2 5.4 5.5 9.4 5.5 5.8 0 10.6-4.7 10.6-10.5C57 25 52 22 46 22z',
+  },
+  rodents: {
+    bg1: '#F59E0B',
+    bg2: '#B45309',
+    path: 'M32 18c-8.8 0-16 6.7-16 15s7.2 15 16 15 16-6.7 16-15-7.2-15-16-15zm-9-2c0-3.3 2.7-6 6-6 2 0 3.8 1 4.9 2.5A6 6 0 0141 10c3.3 0 6 2.7 6 6',
+  },
+  exotics: {
+    bg1: '#14B8A6',
+    bg2: '#0F766E',
+    path: 'M18 42c6-12 18-20 30-20-2 8-8 16-16 20s-10 4-14 0z',
+  },
 };
 
 export function getImageFallback(category: string): string {
-  const svg = categoryIcons[category] ?? categoryIcons['dogs']!;
+  const entry = categoryVectors[category] ?? DEFAULT_VECTOR;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><defs><linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="${entry.bg1}"/><stop offset="1" stop-color="${entry.bg2}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#bg)"/><path d="${entry.path}" fill="rgba(255,255,255,0.9)"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

@@ -1,68 +1,33 @@
-import { useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, XCircle, Info } from 'lucide-react';
+import { CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import { cn } from '../../utils/cn';
 
 export default function ToastContainer() {
   const toasts = useAppStore((s) => s.toasts);
-  const removeToast = useAppStore((s) => s.removeToast);
+  const dismissToast = useAppStore((s) => s.dismissToast);
+
+  if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-4 inset-x-0 z-[75] flex flex-col items-center gap-2 pointer-events-none px-4">
-      <AnimatePresence>
+    <div className="fixed bottom-24 inset-x-0 z-50 pointer-events-none px-4">
+      <div className="max-w-[420px] mx-auto flex flex-col gap-2 items-center">
         {toasts.map((toast) => (
-          <ToastItem
+          <button
             key={toast.id}
-            id={toast.id}
-            message={toast.message}
-            type={toast.type}
-            duration={toast.duration}
-            onRemove={removeToast}
-          />
+            type="button"
+            onClick={() => dismissToast(toast.id)}
+            className="pointer-events-auto glass-capsule px-4 py-2.5 rounded-full flex items-center gap-2 text-[13px] font-semibold text-lapki-ink shadow-glass-dock"
+          >
+            {toast.tone === 'success' && (
+              <CheckCircle2 className="w-4 h-4 text-lapki-emerald shrink-0" />
+            )}
+            {toast.tone === 'warning' && (
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+            )}
+            {toast.tone === 'info' && <Info className="w-4 h-4 text-lapki-azure shrink-0" />}
+            <span className="truncate">{toast.text}</span>
+          </button>
         ))}
-      </AnimatePresence>
+      </div>
     </div>
-  );
-}
-
-function ToastItem({
-  id,
-  message,
-  type,
-  duration = 3000,
-  onRemove,
-}: {
-  id: string;
-  message: string;
-  type: 'success' | 'error' | 'info';
-  duration?: number;
-  onRemove: (id: string) => void;
-}) {
-  useEffect(() => {
-    const timer = setTimeout(() => onRemove(id), duration);
-    return () => clearTimeout(timer);
-  }, [id, duration, onRemove]);
-
-  const Icon = type === 'success' ? CheckCircle2 : type === 'error' ? XCircle : Info;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -20, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -20, scale: 0.95 }}
-      className={cn(
-        'pointer-events-auto max-w-[398px] w-full rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 backdrop-blur-xl border',
-        type === 'success' &&
-          'bg-green-50/95 border-green-200/80 text-green-800 dark:bg-emerald-950/90 dark:border-emerald-500/30 dark:text-emerald-200',
-        type === 'error' &&
-          'bg-red-50/95 border-red-200/80 text-red-800 dark:bg-rose-950/90 dark:border-rose-500/30 dark:text-rose-200',
-        type === 'info' &&
-          'bg-blue-50/95 border-blue-200/80 text-blue-800 dark:bg-slate-900/95 dark:border-sky-500/30 dark:text-sky-200',
-      )}
-    >
-      <Icon size={18} className="shrink-0" />
-      <span className="text-xs sm:text-sm font-semibold">{message}</span>
-    </motion.div>
   );
 }
