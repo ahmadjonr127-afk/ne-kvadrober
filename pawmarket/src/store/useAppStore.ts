@@ -92,6 +92,10 @@ interface AppState {
   profile: UserProfile;
   updateProfile: (patch: Partial<UserProfile>) => void;
 
+  // Live Telegram identity (non-persisted – read from TG WebApp on mount)
+  tgIdentity: { name: string; username: string; avatarUrl: string; id: number } | null;
+  setTgIdentity: (identity: AppState['tgIdentity']) => void;
+
   // Toasts
   toasts: ToastMessage[];
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
@@ -473,6 +477,9 @@ export const useAppStore = create<AppState>()(
           set({ selectedCity: patch.city });
         }
       },
+
+      tgIdentity: null,
+      setTgIdentity: (identity) => set({ tgIdentity: identity }),
 
       toasts: [],
       showToast: (text, tone = 'success') => {

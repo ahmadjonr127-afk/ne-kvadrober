@@ -19,8 +19,12 @@ export default function TopAppBar({
   const cycleThemeMode = useAppStore((s) => s.cycleThemeMode);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const profile = useAppStore((s) => s.profile);
+  const tgIdentity = useAppStore((s) => s.tgIdentity);
   const showToast = useAppStore((s) => s.showToast);
   const { isTelegramEnv, closeApp, haptic } = useTelegram();
+
+  const displayAvatar = tgIdentity?.avatarUrl || profile.avatarUrl;
+  const displayName = tgIdentity?.name || profile.name;
 
   const isDarkActive =
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
@@ -94,12 +98,21 @@ export default function TopAppBar({
             aria-label="Открыть профиль"
             className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-lapki-accent/30 bg-lapki-accent shrink-0 active:scale-95 transition-transform"
           >
-            <img
-              src={profile.avatarUrl}
-              alt={profile.name}
-              className="w-full h-full object-cover"
-              decoding="async"
-            />
+            {displayAvatar ? (
+              <img
+                src={displayAvatar}
+                alt={displayName}
+                className="w-full h-full object-cover"
+                decoding="async"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <span className="w-full h-full flex items-center justify-center text-white text-[13px] font-bold">
+                {displayName.charAt(0).toUpperCase()}
+              </span>
+            )}
           </button>
         </div>
       </div>

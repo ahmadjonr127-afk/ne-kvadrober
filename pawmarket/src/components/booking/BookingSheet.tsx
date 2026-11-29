@@ -47,8 +47,12 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
   const createBooking = useAppStore((s) => s.createBooking);
   const openConfirmedBooking = useAppStore((s) => s.openConfirmedBooking);
   const profile = useAppStore((s) => s.profile);
+  const tgIdentity = useAppStore((s) => s.tgIdentity);
   const showToast = useAppStore((s) => s.showToast);
   const { haptic } = useTelegram();
+
+  const displayName = tgIdentity?.name || profile.name;
+  const displayUsername = tgIdentity?.username || profile.username;
 
   const pet = useMemo(() => PETS.find((p) => p.id === bookingPetId), [bookingPetId]);
   const nursery = pet ? getNurseryById(pet.nurseryId) : null;
@@ -97,8 +101,8 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         format,
         dateLabel: `${selectedDate.top}, ${selectedDate.main}.`,
         timeSlot,
-        applicantName: profile.name,
-        applicantHandle: profile.username,
+        applicantName: displayName,
+        applicantHandle: displayUsername,
         applicantPhone: phone || profile.phone,
         comment,
         depositAmount: dueNow,

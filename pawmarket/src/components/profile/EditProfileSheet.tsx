@@ -28,8 +28,13 @@ export default function EditProfileSheet() {
 function EditProfileInner({ onClose }: { onClose: () => void }) {
   const profile = useAppStore((s) => s.profile);
   const updateProfile = useAppStore((s) => s.updateProfile);
+  const tgIdentity = useAppStore((s) => s.tgIdentity);
   const showToast = useAppStore((s) => s.showToast);
   const { haptic } = useTelegram();
+
+  const tgName = tgIdentity?.name || '';
+  const tgUsername = tgIdentity?.username || '';
+  const tgAvatarUrl = tgIdentity?.avatarUrl || '';
 
   const [form, setForm] = useState(profile);
   const setOpen = (v: boolean) => {
@@ -68,11 +73,18 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
         {/* Avatar Section */}
         <div className="flex flex-col items-center text-center gap-2">
           <div className="relative w-24 h-24">
-            <img
-              src={form.avatarUrl}
-              alt={form.name}
-              className="w-full h-full rounded-full object-cover ring-2 ring-lapki-accent/25"
-            />
+            {(tgAvatarUrl || form.avatarUrl) ? (
+              <img
+                src={tgAvatarUrl || form.avatarUrl}
+                alt={tgName || form.name}
+                className="w-full h-full rounded-full object-cover ring-2 ring-lapki-accent/25"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            ) : (
+              <div className="w-full h-full rounded-full bg-lapki-accent flex items-center justify-center text-white text-[32px] font-bold ring-2 ring-lapki-accent/25">
+                {(tgName || form.name).charAt(0).toUpperCase()}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -109,6 +121,7 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
               <input
                 type="text"
                 value={form.name}
+                placeholder={tgName || 'Ваше имя'}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="w-full bg-transparent text-[15.5px] font-semibold text-lapki-ink outline-none mt-0.5"
               />
@@ -120,7 +133,7 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
                   Имя пользователя Telegram
                 </span>
                 <div className="text-[15.5px] font-semibold text-lapki-ink/80 price-numeral mt-0.5">
-                  {form.username}
+                  {tgUsername || form.username}
                 </div>
               </div>
               <div className="w-8 h-8 rounded-full bg-lapki-azureSoft text-lapki-azure flex items-center justify-center shrink-0">

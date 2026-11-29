@@ -8,6 +8,7 @@ function getTg(): TelegramWebApp | undefined {
 
 export function useTelegramInit() {
   const themeMode = useAppStore((s) => s.themeMode);
+  const setTgIdentity = useAppStore((s) => s.setTgIdentity);
 
   useEffect(() => {
     const tg = getTg();
@@ -50,6 +51,17 @@ export function useTelegramInit() {
         tg.expand();
         tg.enableClosingConfirmation?.();
         tg.onEvent('themeChanged', applyTheme);
+
+        // Sync real Telegram user identity into store
+        const tgUser = tg.initDataUnsafe?.user;
+        if (tgUser) {
+          setTgIdentity({
+            name: [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' '),
+            username: tgUser.username ? `@${tgUser.username}` : '',
+            avatarUrl: tgUser.photo_url ?? '',
+            id: tgUser.id,
+          });
+        }
       } catch {
         // Safe standalone fallback
       }
@@ -70,7 +82,7 @@ export function useTelegramInit() {
       tg?.offEvent('viewportChanged', syncViewport);
       window.removeEventListener('resize', syncViewport);
     };
-  }, [themeMode]);
+  }, [themeMode, setTgIdentity]);
 }
 
 export function useTelegram() {

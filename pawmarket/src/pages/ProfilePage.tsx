@@ -31,6 +31,7 @@ import { cn } from '../utils/cn';
 export default function ProfilePage() {
   const profile = useAppStore((s) => s.profile);
   const updateProfile = useAppStore((s) => s.updateProfile);
+  const tgIdentity = useAppStore((s) => s.tgIdentity);
   const themeMode = useAppStore((s) => s.themeMode);
   const cycleThemeMode = useAppStore((s) => s.cycleThemeMode);
   const favoritePetIds = useAppStore((s) => s.favoritePetIds);
@@ -43,6 +44,10 @@ export default function ProfilePage() {
   const openBreeds = useAppStore((s) => s.setBreedParamsOpen);
   const showToast = useAppStore((s) => s.showToast);
   const { haptic } = useTelegram();
+
+  const displayName = tgIdentity?.name || profile.name;
+  const displayUsername = tgIdentity?.username || profile.username;
+  const displayAvatar = tgIdentity?.avatarUrl || profile.avatarUrl;
 
   const [historyMode, setHistoryMode] = useState<'bookings' | 'docs' | null>(null);
 
@@ -60,10 +65,18 @@ export default function ProfilePage() {
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="relative w-16 h-16 shrink-0">
               <img
-                src={profile.avatarUrl}
-                alt={profile.name}
+                src={displayAvatar || undefined}
+                alt={displayName}
                 className="w-full h-full rounded-full object-cover ring-2 ring-lapki-accent/20"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
               />
+              {!displayAvatar && (
+                <div className="w-full h-full rounded-full bg-lapki-accent flex items-center justify-center text-white text-[22px] font-bold ring-2 ring-lapki-accent/20">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
               <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-lapki-emerald text-white border-2 border-lapki-card flex items-center justify-center">
                 <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2.5} />
               </span>
@@ -71,10 +84,10 @@ export default function ProfilePage() {
 
             <div className="min-w-0">
               <h1 className="text-[20px] font-bold text-lapki-ink leading-tight truncate">
-                {profile.name}
+                {displayName}
               </h1>
               <div className="text-[13px] font-medium text-lapki-muted truncate mt-0.5">
-                {profile.username}
+                {displayUsername}
               </div>
               <div className="text-[12.5px] text-lapki-muted flex items-center gap-1 mt-0.5">
                 <MapPin className="w-3.5 h-3.5 text-lapki-subtle shrink-0" />
