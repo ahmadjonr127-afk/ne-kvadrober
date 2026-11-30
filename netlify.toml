@@ -1,6 +1,12 @@
 [build]
   command = "npm --prefix pawmarket install && npm --prefix pawmarket run build"
   publish = "pawmarket/dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
 
 [[redirects]]
   from = "/*"

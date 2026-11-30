@@ -1,5 +1,4 @@
 import { Check, CheckCircle2, Info, Sparkles, X } from 'lucide-react';
-import { PETS } from '../../data/pets';
 import { computeMatchScore, useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import SmartImage from '../common/SmartImage';
@@ -8,6 +7,22 @@ import { cn } from '../../utils/cn';
 import { pluralizePets } from '../../utils/format';
 
 const POPULAR_BREEDS = [
+  {
+    key: 'Сирийский хомяк',
+    title: 'Хомячки «Семёрка»',
+    care: 'Минимальный, домик + тихое колесо',
+    difficulty: 'Идеален для новичков',
+    group: 'other' as const,
+    image: './pets/hamster-homelander.jpg',
+  },
+  {
+    key: 'Стиль Бутчера',
+    title: 'Кот «Бутчер»',
+    care: 'Короткая шерсть, минимум ухода',
+    difficulty: 'Комфортен и для новичков',
+    group: 'cats' as const,
+    image: './pets/cat-butcher.jpg',
+  },
   {
     key: 'Вельш-корги',
     title: 'Вельш-корги пемброк',
@@ -18,37 +33,35 @@ const POPULAR_BREEDS = [
       'https://lh3.googleusercontent.com/aida-public/AB6AXuDrb5fBcE0GPgE0WeJERe_y25n19K-q7_cT3r0US-iv1stvcEev4KsN_Gstxzbvw4mM4bTYhMvVkwMyK92AbimpZXxVJs3ujPkR--e477CGE1V0ZCQVntDANmPcvGm6vr4vE9yd8y7jc4tUuwQyaLWWVuucVqV2IOe2gu0-7qG7b7F-CBdjtfZkHNweeIZ4ji429sXnrMkx7frB9uzKgoChVswiqpuMJPbUHlBLsDg',
   },
   {
-    key: 'Сиба-ину',
-    title: 'Сиба-ину',
-    care: 'Умеренный, сезонная линька 2 раза в год',
-    difficulty: 'Требует терпения в воспитании',
+    key: 'Французский бульдог',
+    title: 'Французский бульдог',
+    care: 'Уход за складочками, без запаха',
+    difficulty: 'Подходит новичкам',
     group: 'dogs' as const,
-    image:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuByNPErSv0FX8FF8NUynyeZtsB1pUNqq-wp_Zdmud_eUxg7o1tVUMmRaM18tJkXi05T67SiIMkLPsqyM_amtLVsmp-hFNNCkxz2R9Q19OvosHimYotTxwzQfxg7ia6MfivCMkmbUIjTQoYdGyziubjq1iAZBuyVKeZEjH-9pBgYJ828lOKMF2wKtDHNZRmDEJOkvIzsCNF1DzW3j-hybHMTVL_yWTXBV0OMN6AkR-Y',
+    image: './pets/dog-frenchie.jpg',
   },
   {
-    key: 'Золотистый ретривер',
-    title: 'Золотистый ретривер',
-    care: 'Регулярное вычёсывание 3 раза в неделю',
-    difficulty: 'Идеален для первой собаки',
-    group: 'dogs' as const,
-    image:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuDmPqs8_BehdMHWnWjWegIKdx_srXzkQMXdov7TbeqeE8BL4Rk2Yrv_zPvwatwn6mld1Z5JlAy5IjKgMkpJBAJsdWnDzzEoRIdhIT-ZjShA2IigTTUKRNHcaLwNkHg7SgWll4vXFd_wxv2xaCOxPEtg9YhKEkOcUYQ4yVn47hOB_6f4QlfMntnt87WgutRuGHxAQHugVMC4NN907BYR09HrYDpQ0MrN38tNJ7ly-5E',
-  },
-  {
-    key: 'Мейн-кун',
-    title: 'Мейн-кун',
-    care: 'Вычёсывание длинной шерсти 2–3 раза в неделю',
-    difficulty: 'Комфортен и для новичков',
+    key: 'Бенгальский',
+    title: 'Бенгальский леопард',
+    care: 'Шёлковая шерсть без линьки',
+    difficulty: 'Активный интеллектуал',
     group: 'cats' as const,
-    image:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuD4JduzxBjMj-vWMj-NPvYRGJ_tlwkqE9JgFmREK3ItIL0yIjbbOuNBa8gKIVLcjlkf36xL2UIMdrk3xBqELSRoR7MKKNJSelvNFTjmsgGL6eyZ7l3nfVQPh68yVQkjJ-yYBvxQ86-NfAijAyvQP6q4b7LRxmdIDH0VmT5LY0Pz2lqwWwcmvZVkwZ9y3JCYERNK6ZzKrL2a6vnqj5IvIzYSWVsrlTVu9W0yxRr0c9I',
+    image: './pets/cat-bengal.jpg',
+  },
+  {
+    key: 'Аксолотль',
+    title: 'Аксолотль леуцист',
+    care: 'Аквариум 18–20°C, без запаха и аллергии',
+    difficulty: 'Подходит новичкам',
+    group: 'other' as const,
+    image: './pets/exotic-axolotl.jpg',
   },
 ];
 
 export default function BreedParamsSheet() {
   const open = useAppStore((s) => s.isBreedParamsOpen);
   const setOpen = useAppStore((s) => s.setBreedParamsOpen);
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const filters = useAppStore((s) => s.filters);
   const updateFilters = useAppStore((s) => s.updateFilters);
   const profile = useAppStore((s) => s.profile);
@@ -61,9 +74,10 @@ export default function BreedParamsSheet() {
   if (!open) return null;
 
   const activeBreed =
-    POPULAR_BREEDS.find((b) => filters.selectedBreed === b.key) ?? POPULAR_BREEDS[0];
+    POPULAR_BREEDS.find((b) => filters.selectedBreed === b.key) ?? POPULAR_BREEDS[0]!;
 
-  const matchedCount = PETS.filter((p) => {
+  const matchedPets = catalogItems.filter((p) => {
+    if (p.status === 'hidden') return false;
     if (filters.selectedBreed && !p.breed.toLowerCase().includes(filters.selectedBreed.toLowerCase())) {
       return false;
     }
@@ -72,15 +86,9 @@ export default function BreedParamsSheet() {
     if (filters.features.includes('Дружит с детьми') && !p.kidFriendly) return false;
     if (filters.features.includes('Для квартиры') && !p.housingFit.includes('apartment')) return false;
     return true;
-  }).length;
+  });
 
-  const samplePet =
-    PETS.find((p) =>
-      filters.selectedBreed
-        ? p.breed.toLowerCase().includes(filters.selectedBreed.toLowerCase())
-        : p.id === 'oliver',
-    ) ?? PETS[1];
-
+  const samplePet = matchedPets[0] ?? catalogItems[0];
   const matchPercent = samplePet ? computeMatchScore(samplePet, profile) : 88;
 
   const toggleFeature = (feat: string) => {
@@ -122,20 +130,20 @@ export default function BreedParamsSheet() {
         <div className="flex items-center justify-between">
           <h2 className="text-[22px] font-bold text-lapki-ink">Выбор породы</h2>
           <span className="px-3 py-1 rounded-full bg-lapki-card border border-black/[0.05] dark:border-white/[0.1] text-[11.5px] font-semibold text-lapki-muted">
-            4 параметра
+            {POPULAR_BREEDS.length} трендов
           </span>
         </div>
 
         {/* Popular Breeds Carousel */}
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[16px] font-bold text-lapki-ink">Популярные породы</span>
+            <span className="text-[16px] font-bold text-lapki-ink">Популярные направления</span>
             <button
               type="button"
-              onClick={() => updateFilters({ selectedBreed: null })}
+              onClick={() => updateFilters({ selectedBreed: null, categoryGroup: 'all' })}
               className="text-[13px] font-semibold text-lapki-accent"
             >
-              Все 48
+              Все ({catalogItems.length})
             </button>
           </div>
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-1">
@@ -149,7 +157,7 @@ export default function BreedParamsSheet() {
                     haptic.selection();
                     updateFilters({
                       selectedBreed: selected ? null : b.key,
-                      categoryGroup: b.group,
+                      categoryGroup: selected ? 'all' : b.group,
                     });
                   }}
                   className={cn(
@@ -295,7 +303,7 @@ export default function BreedParamsSheet() {
         <div className="flex flex-col gap-2">
           <span className="text-[15px] font-bold text-lapki-ink">Особенности</span>
           <div className="flex flex-wrap gap-2">
-            {['Дружит с детьми', 'Для квартиры', 'Не требует сложного ухода'].map((feat) => {
+            {['Дружит с детьми', 'Для квартиры'].map((feat) => {
               const selected = filters.features.includes(feat);
               return (
                 <button
@@ -318,30 +326,28 @@ export default function BreedParamsSheet() {
         </div>
 
         {/* About Breed Card */}
-        {activeBreed && (
-          <section className="rounded-[24px] p-4 bg-lapki-card border border-black/[0.04] dark:border-white/[0.1] shadow-glass-card flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <Info className="w-5 h-5 text-lapki-accent shrink-0" />
-              <h3 className="text-[15px] font-bold text-lapki-ink">О породе: {activeBreed.title}</h3>
+        <section className="rounded-[24px] p-4 bg-lapki-card border border-black/[0.04] dark:border-white/[0.1] shadow-glass-card flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <Info className="w-5 h-5 text-lapki-accent shrink-0" />
+            <h3 className="text-[15px] font-bold text-lapki-ink">О выборе: {activeBreed.title}</h3>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
+              <span className="text-[11px] font-semibold text-lapki-muted">Уход</span>
+              <span className="text-[13px] font-medium text-lapki-ink leading-snug">
+                {activeBreed.care}
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
-                <span className="text-[11px] font-semibold text-lapki-muted">Уход за шерстью</span>
-                <span className="text-[13px] font-medium text-lapki-ink leading-snug">
-                  {activeBreed.care}
-                </span>
-              </div>
-              <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
-                <span className="text-[11px] font-semibold text-lapki-muted">
-                  Сложность содержания
-                </span>
-                <span className="text-[13px] font-medium text-lapki-ink leading-snug">
-                  {activeBreed.difficulty}
-                </span>
-              </div>
+            <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
+              <span className="text-[11px] font-semibold text-lapki-muted">
+                Сложность содержания
+              </span>
+              <span className="text-[13px] font-medium text-lapki-ink leading-snug">
+                {activeBreed.difficulty}
+              </span>
             </div>
-          </section>
-        )}
+          </div>
+        </section>
       </div>
 
       {/* Bottom Sticky Apply Bar */}
@@ -353,11 +359,11 @@ export default function BreedParamsSheet() {
             setOpen(false);
             setActiveTab('catalog');
           }}
-          className="w-full h-13 py-3.5 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-between px-6 active:scale-[0.98] transition-transform"
+          className="w-full h-[52px] py-3.5 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-between px-6 active:scale-[0.98] transition-transform"
         >
-          <span>Показать: {pluralizePets(matchedCount)}</span>
+          <span>Показать: {pluralizePets(matchedPets.length)}</span>
           <span className="px-2.5 py-0.5 rounded-full bg-black/25 text-[13px] price-numeral">
-            {matchedCount}
+            {matchedPets.length}
           </span>
         </button>
       </aside>

@@ -1,6 +1,7 @@
 {
   "name": "pawmarket-workspace",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "npm --prefix pawmarket run dev",
     "build": "npm --prefix pawmarket run build",

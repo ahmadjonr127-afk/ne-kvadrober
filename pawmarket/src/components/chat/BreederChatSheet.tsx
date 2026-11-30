@@ -74,7 +74,7 @@ export default function BreederChatSheet() {
 
         <button
           type="button"
-          onClick={() => openTelegramLink('https://t.me/')}
+          onClick={() => openTelegramLink(`https://t.me/${nursery.telegramHandle || 'telegram'}`)}
           className="px-2.5 py-1.5 rounded-full bg-lapki-azureSoft text-lapki-azure text-[11.5px] font-bold flex items-center gap-1 shrink-0"
         >
           <span>Telegram</span>

@@ -26,6 +26,11 @@ const categoryVectors: Record<string, { bg1: string; bg2: string; path: string }
     bg2: '#0F766E',
     path: 'M18 42c6-12 18-20 30-20-2 8-8 16-16 20s-10 4-14 0z',
   },
+  accessories: {
+    bg1: '#7C3AED',
+    bg2: '#4C1D95',
+    path: 'M20 22h24l-2 22H22l-2-22zm5-2a7 7 0 0114 0h-3.5a3.5 3.5 0 00-7 0H25z',
+  },
 };
 
 export function getImageFallback(category: string): string {

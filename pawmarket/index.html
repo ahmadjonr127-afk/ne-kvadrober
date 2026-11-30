@@ -21,8 +21,7 @@
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('lapki-storage-v1');
-          var themeMode = raw ? JSON.parse(raw)?.state?.themeMode : 'light';
+          var themeMode = localStorage.getItem('lapki-active-theme-v2') || 'light';
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var tgScheme = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp.colorScheme : null;
           var isDark = themeMode === 'dark' || (themeMode === 'auto' && (tgScheme ? tgScheme === 'dark' : prefersDark));

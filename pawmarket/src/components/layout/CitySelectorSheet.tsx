@@ -1,8 +1,7 @@
 import { Check, MapPin, X } from 'lucide-react';
 import { CITIES } from '../../data/nurseries';
-import { PETS } from '../../data/pets';
 import { useAppStore } from '../../store/useAppStore';
-import { useTelegram } from '../../hooks/useTelegram';
+import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import { pluralizePets } from '../../utils/format';
 
 interface CitySelectorSheetProps {
@@ -11,15 +10,19 @@ interface CitySelectorSheetProps {
 }
 
 export default function CitySelectorSheet({ open, onClose }: CitySelectorSheetProps) {
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const selectedCity = useAppStore((s) => s.selectedCity);
   const setSelectedCity = useAppStore((s) => s.setSelectedCity);
   const updateFilters = useAppStore((s) => s.updateFilters);
   const { haptic } = useTelegram();
 
+  useBackButton(open, onClose);
+
   if (!open) return null;
 
+  const visibleItems = catalogItems.filter((p) => p.status !== 'hidden');
   const getCityCount = (city: string) =>
-    city === 'Вся Россия' ? PETS.length : PETS.filter((p) => p.city === city).length;
+    city === 'Вся Россия' ? visibleItems.length : visibleItems.filter((p) => p.city === city).length;
 
   return (
     <div

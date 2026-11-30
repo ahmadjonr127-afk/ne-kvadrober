@@ -10,20 +10,21 @@ import {
   MessageSquare,
   Scale,
   ShieldCheck,
+  ShoppingBag,
   Star,
   Zap,
 } from 'lucide-react';
-import { PETS } from '../data/pets';
-import { NURSERIES, getNurseryById } from '../data/nurseries';
+import { NURSERIES, getNurseryById, getNurseryPetCount } from '../data/nurseries';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
 import SmartImage from '../components/common/SmartImage';
-import { formatPrice } from '../utils/format';
+import { formatPrice, pluralizePets } from '../utils/format';
 import { cn } from '../utils/cn';
 
 export default function FavoritesPage() {
   const [segment, setSegment] = useState<'pets' | 'nurseries'>('pets');
 
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const favoritePetIds = useAppStore((s) => s.favoritePetIds);
   const toggleFavoritePet = useAppStore((s) => s.toggleFavoritePet);
   const clearFavoritePets = useAppStore((s) => s.clearFavoritePets);
@@ -32,6 +33,8 @@ export default function FavoritesPage() {
   const compareIds = useAppStore((s) => s.compareIds);
   const toggleCompare = useAppStore((s) => s.toggleCompare);
   const setCompareOpen = useAppStore((s) => s.setCompareOpen);
+  const cartItems = useAppStore((s) => s.cartItems);
+  const addToCart = useAppStore((s) => s.addToCart);
   const openPetDetail = useAppStore((s) => s.openPetDetail);
   const openBooking = useAppStore((s) => s.openBooking);
   const openBreederChat = useAppStore((s) => s.openBreederChat);
@@ -40,21 +43,21 @@ export default function FavoritesPage() {
   const { haptic } = useTelegram();
 
   const favPets = useMemo(
-    () => PETS.filter((p) => favoritePetIds.includes(p.id)),
-    [favoritePetIds],
+    () => catalogItems.filter((p) => favoritePetIds.includes(p.id) && p.status !== 'hidden'),
+    [catalogItems, favoritePetIds],
   );
   const savedNurseries = useMemo(
     () => NURSERIES.filter((n) => favoriteNurseryIds.includes(n.id)),
     [favoriteNurseryIds],
   );
-
   const comparePets = useMemo(
-    () => PETS.filter((p) => compareIds.includes(p.id)),
-    [compareIds],
+    () => catalogItems.filter((p) => compareIds.includes(p.id) && p.status !== 'hidden'),
+    [catalogItems, compareIds],
   );
+  const cartPetIds = useMemo(() => cartItems.map((c) => c.petId), [cartItems]);
 
   return (
-    <div className="px-4 pt-3 pb-36 flex flex-col gap-4">
+    <div className="px-4 pt-3 pb-44 flex flex-col gap-4">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -93,7 +96,7 @@ export default function FavoritesPage() {
               : 'text-lapki-muted hover:text-lapki-ink',
           )}
         >
-          Питомцы ({favPets.length})
+          Избранное ({favPets.length})
         </button>
         <button
           type="button"
@@ -119,14 +122,19 @@ export default function FavoritesPage() {
             <button
               type="button"
               onClick={() =>
-                openSearchWithQuery({ onlyVetPassport: true, onlyPedigree: true, query: '' })
+                openSearchWithQuery({
+                  onlyVetPassport: true,
+                  onlyPedigree: true,
+                  query: '',
+                  categoryGroup: 'all',
+                })
               }
               className="w-full px-3.5 py-2.5 rounded-[18px] bg-lapki-azureSoft/70 dark:bg-lapki-azureSoft flex items-center justify-between gap-2 text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ShieldCheck className="w-4 h-4 text-lapki-azure shrink-0" />
                 <span className="text-[12.5px] font-semibold text-lapki-ink truncate">
-                  Все {favPets.length} питомца проверены РКФ и ветконтролем
+                  {pluralizePets(favPets.length)} в подборке с проверкой питомников
                 </span>
               </div>
               <ChevronRight className="w-4 h-4 text-lapki-muted shrink-0" />
@@ -136,7 +144,7 @@ export default function FavoritesPage() {
           {favPets.length === 0 ? (
             <div className="rounded-[26px] bg-lapki-card p-7 text-center shadow-glass-card">
               <Heart className="w-10 h-10 text-lapki-subtle mx-auto mb-3" />
-              <h2 className="text-[17px] font-bold text-lapki-ink">Пока нет сохранённых питомцев</h2>
+              <h2 className="text-[17px] font-bold text-lapki-ink">Пока нет сохранённых позиций</h2>
               <p className="text-[13px] text-lapki-muted mt-1">
                 Нажмите на сердечко в любой анкете, чтобы вернуться к ней позже или сравнить
                 нескольких малышей.
@@ -155,6 +163,7 @@ export default function FavoritesPage() {
                 const nursery = getNurseryById(pet.nurseryId);
                 const isCompared = compareIds.includes(pet.id);
                 const isQuickBook = pet.favStatusTone === 'accent';
+                const inCart = cartPetIds.includes(pet.id);
 
                 return (
                   <article
@@ -166,7 +175,12 @@ export default function FavoritesPage() {
                       onClick={() => openPetDetail(pet.id)}
                       className="relative aspect-[4/3] rounded-[20px] overflow-hidden bg-lapki-elevated cursor-pointer"
                     >
-                      <SmartImage src={pet.image} alt={pet.name} category={pet.category} className="w-full h-full" />
+                      <SmartImage
+                        src={pet.image}
+                        alt={pet.name}
+                        category={pet.category}
+                        className="w-full h-full"
+                      />
 
                       {/* Status Pill */}
                       <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/92 dark:bg-[#1c1c1e]/92 shadow-sm flex items-center gap-1.5">
@@ -242,6 +256,11 @@ export default function FavoritesPage() {
                           <div className="text-[18px] font-bold text-lapki-accent price-numeral leading-tight">
                             {formatPrice(pet.price)}
                           </div>
+                          {pet.oldPrice && pet.oldPrice > pet.price && (
+                            <div className="text-[11.5px] text-lapki-subtle line-through price-numeral">
+                              {formatPrice(pet.oldPrice)}
+                            </div>
+                          )}
                           <div className="text-[11.5px] font-semibold text-lapki-emerald flex items-center justify-end gap-1 mt-0.5">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>{pet.registrySystem}</span>
@@ -263,7 +282,7 @@ export default function FavoritesPage() {
                         </span>
                       </div>
 
-                      {/* Primary + Chat Actions */}
+                      {/* Primary + Cart + Chat Actions */}
                       <div className="flex items-center gap-2 pt-0.5">
                         <button
                           type="button"
@@ -273,7 +292,7 @@ export default function FavoritesPage() {
                           }}
                           className={cn(
                             'flex-1 h-11 rounded-full font-bold text-[14px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform',
-                            isQuickBook || pet.id === 'oliver' || pet.id === 'zevs'
+                            isQuickBook || pet.isFeatured
                               ? 'bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white shadow-cta-orange'
                               : 'bg-lapki-card border border-black/[0.08] dark:border-white/[0.15] text-lapki-ink',
                           )}
@@ -284,6 +303,27 @@ export default function FavoritesPage() {
                             <Calendar className="w-4 h-4" />
                           )}
                           <span>{isQuickBook ? 'Быстрая бронь' : 'Встреча'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic.impact('light');
+                            addToCart(pet.id);
+                          }}
+                          aria-label="Добавить в корзину"
+                          className={cn(
+                            'w-11 h-11 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform',
+                            inCart
+                              ? 'bg-lapki-emerald text-white'
+                              : 'bg-lapki-accentSoft text-lapki-accent',
+                          )}
+                        >
+                          {inCart ? (
+                            <Check className="w-4 h-4" strokeWidth={2.5} />
+                          ) : (
+                            <ShoppingBag className="w-4 h-4" />
+                          )}
                         </button>
 
                         <button
@@ -310,6 +350,7 @@ export default function FavoritesPage() {
         <div className="flex flex-col gap-3">
           {NURSERIES.map((nursery) => {
             const isSaved = favoriteNurseryIds.includes(nursery.id);
+            const liveCount = getNurseryPetCount(nursery.id, catalogItems);
             return (
               <div
                 key={nursery.id}
@@ -378,10 +419,17 @@ export default function FavoritesPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => openSearchWithQuery({ nurseryId: nursery.id, query: '' })}
+                      onClick={() =>
+                        openSearchWithQuery({
+                          nurseryId: nursery.id,
+                          query: '',
+                          categoryGroup: 'all',
+                          collection: 'all',
+                        })
+                      }
                       className="px-3.5 py-2 rounded-full bg-lapki-accent text-white text-[12.5px] font-semibold"
                     >
-                      Анкеты ({nursery.petsCount})
+                      Анкеты ({liveCount})
                     </button>
                   </div>
                 </div>
@@ -391,9 +439,9 @@ export default function FavoritesPage() {
         </div>
       )}
 
-      {/* Floating Compare Tray Bar */}
+      {/* Floating Compare Tray Bar cleanly elevated above LiquidBottomDock */}
       {comparePets.length > 0 && (
-        <div className="fixed bottom-20 inset-x-0 z-30 pb-safe pointer-events-none">
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] inset-x-0 z-30 pointer-events-none">
           <div className="max-w-[440px] mx-auto px-4">
             <div className="pointer-events-auto rounded-full glass-capsule p-2 pl-3 flex items-center justify-between gap-2.5 shadow-glass-dock">
               <div className="flex items-center gap-2.5 min-w-0">

@@ -1,19 +1,208 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type {
+  ActivityLogEntry,
   AppNotification,
+  BanRecord,
+  BookingFormat,
+  BookingPaymentMethod,
   BookingRecord,
+  CartItem,
+  CatalogOverride,
   ChatMessage,
+  DeviceAccount,
   MainTab,
+  PetCategory,
   PetItem,
+  RealtimeUserRecord,
   SearchFilters,
+  SystemAnnouncement,
   ThemeMode,
   ToastMessage,
   UserProfile,
+  UserRole,
 } from '../types';
-import { MOSCOW_MAP_PREVIEW, USER_AVATAR_DEFAULT } from '../data/nurseries';
+import { ADDON_KITS, PETS as BASE_PETS } from '../data/pets';
+import { getNurseryById } from '../data/nurseries';
+import {
+  DEFAULT_FILTERS,
+  DEMO_ACCOUNTS,
+  SUPER_ADMIN_TG_ID,
+  createAccountSeedData,
+  getActiveAccountId,
+  isLocalhostEnv,
+  loadAccountData,
+  loadAccountsRegistry,
+  saveAccountData,
+  setActiveAccountId,
+  syncActiveThemeMarker,
+  upsertDeviceAccount,
+  type PersistedAccountData,
+} from '../services/accountStorage';
+import {
+  dispatchAdminAction,
+  dispatchModAction,
+  fetchInitialRealtimeState,
+  loadLocalSharedState,
+  publishPresence,
+  subscribeRealtimeUpdates,
+  type SharedRealtimeState,
+} from '../services/realtimeService';
+
+export function mergeCatalog(
+  overrides: Record<string, CatalogOverride>,
+  customItems: PetItem[],
+): PetItem[] {
+  const applyOverride = (item: PetItem): PetItem => {
+    const ov = overrides[item.id];
+    if (!ov) return item;
+    return {
+      ...item,
+      ...(ov.price !== undefined ? { price: ov.price } : {}),
+      ...(ov.oldPrice !== undefined ? { oldPrice: ov.oldPrice ?? undefined } : {}),
+      ...(ov.depositAmount !== undefined ? { depositAmount: ov.depositAmount } : {}),
+      ...(ov.status !== undefined ? { status: ov.status } : {}),
+      ...(ov.isFeatured !== undefined ? { isFeatured: ov.isFeatured } : {}),
+      ...(ov.homeStatus !== undefined ? { homeStatus: ov.homeStatus } : {}),
+    };
+  };
+
+  const customIds = new Set(customItems.map((c) => c.id));
+  const mergedCustom = customItems.map(applyOverride);
+  const mergedBase = BASE_PETS.filter((b) => !customIds.has(b.id)).map(applyOverride);
+  return [...mergedCustom, ...mergedBase];
+}
+
+export function computeMatchScore(pet: PetItem, profile: UserProfile): number {
+  let score = 74;
+  if (
+    (profile.lookingFor === 'dogs' && pet.category === 'dogs') ||
+    (profile.lookingFor === 'cats' && pet.category === 'cats') ||
+    (profile.lookingFor === 'other' &&
+      ['birds', 'rodents', 'exotics', 'accessories'].includes(pet.category))
+  ) {
+    score += 12;
+  }
+  if (profile.housing === 'apartment' && pet.housingFit.includes('apartment')) {
+    score += 5;
+  }
+  if (profile.hasKids && pet.kidFriendly) {
+    score += 4;
+  }
+  if (!profile.hasOtherPets || pet.otherPetsFriendly) {
+    score += 3;
+  }
+  if (profile.experience === 'beginner' && pet.difficulty === 'Подходит новичкам') {
+    score += 3;
+  }
+  return Math.min(99, Math.max(72, score));
+}
+
+function getPlatformName(): string {
+  if (typeof window === 'undefined') return 'Web';
+  const tg = window.Telegram?.WebApp as { platform?: string } | undefined;
+  if (tg?.platform && tg.platform !== 'unknown') return `TG (${tg.platform})`;
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS Web';
+  if (/Android/i.test(ua)) return 'Android Web';
+  return 'Desktop Web';
+}
+
+function extractPersistedSlice(state: AppState): PersistedAccountData {
+  return {
+    themeMode: state.themeMode,
+    selectedCity: state.selectedCity,
+    homeCategory: state.homeCategory,
+    filters: state.filters,
+    favoritePetIds: state.favoritePetIds,
+    favoriteNurseryIds: state.favoriteNurseryIds,
+    compareIds: state.compareIds,
+    cartItems: state.cartItems,
+    bookings: state.bookings,
+    chatThreads: state.chatThreads,
+    notifications: state.notifications,
+    recentlyViewedIds: state.recentlyViewedIds,
+    profile: state.profile,
+  };
+}
+
+function resolveInitialAccount(): {
+  account: DeviceAccount;
+  registry: DeviceAccount[];
+  data: PersistedAccountData;
+} {
+  let registry = loadAccountsRegistry();
+
+  // Check real Telegram user first
+  const tgUser =
+    typeof window !== 'undefined' ? window.Telegram?.WebApp?.initDataUnsafe?.user : undefined;
+  if (tgUser?.id) {
+    const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ') || 'Пользователь';
+    const acc: DeviceAccount = {
+      accountId: `tg_${tgUser.id}`,
+      tgId: tgUser.id,
+      name: fullName,
+      username: tgUser.username ? `@${tgUser.username}` : `id:${tgUser.id}`,
+      avatarUrl: tgUser.photo_url || '',
+      city: 'Москва',
+      storeName: `Магазин ${tgUser.first_name || 'TG'}`,
+      isTelegramManaged: true,
+    };
+    registry = upsertDeviceAccount(acc);
+    setActiveAccountId(acc.accountId);
+    return { account: acc, registry, data: loadAccountData(acc) };
+  }
+
+  // Localhost-only preview param for testing specific IDs locally
+  if (isLocalhostEnv() && typeof window !== 'undefined') {
+    const previewIdParam = new URLSearchParams(window.location.search).get('tg_preview_id');
+    const previewNum = previewIdParam ? Number(previewIdParam) : 0;
+    if (previewNum > 0) {
+      const existing = registry.find((a) => a.tgId === previewNum);
+      const acc: DeviceAccount = existing ?? {
+        accountId: `tg_${previewNum}`,
+        tgId: previewNum,
+        name: previewNum === SUPER_ADMIN_TG_ID ? 'Владелец Лапок' : `Пользователь #${previewNum}`,
+        username: previewNum === SUPER_ADMIN_TG_ID ? '@owner_lapki' : `@user_${previewNum}`,
+        avatarUrl: '',
+        city: 'Москва',
+        storeName: previewNum === SUPER_ADMIN_TG_ID ? 'Магазин Владельца' : 'Личная витрина',
+      };
+      registry = upsertDeviceAccount(acc);
+      setActiveAccountId(acc.accountId);
+      return { account: acc, registry, data: loadAccountData(acc) };
+    }
+  }
+
+  const activeId = getActiveAccountId();
+  const found =
+    registry.find((a) => a.accountId === activeId) ?? registry[0] ?? DEMO_ACCOUNTS[0]!;
+  // Security guard: never auto-restore SUPER_ADMIN_TG_ID outside Telegram or localhost
+  const safeAccount =
+    found.tgId === SUPER_ADMIN_TG_ID && !isLocalhostEnv() ? DEMO_ACCOUNTS[0]! : found;
+  setActiveAccountId(safeAccount.accountId);
+  return { account: safeAccount, registry, data: loadAccountData(safeAccount) };
+}
 
 interface AppState {
+  // Active Account & Multi-account isolation
+  activeAccountId: string;
+  activeTgId: number;
+  deviceAccounts: DeviceAccount[];
+  switchAccount: (accountId: string) => void;
+  createLocalAccount: (opts: {
+    name: string;
+    city: string;
+    lookingFor: 'dogs' | 'cats' | 'other';
+  }) => void;
+  activateDevOwnerAccount: () => void;
+  syncTelegramUser: (tgUser: {
+    id: number;
+    name: string;
+    username: string;
+    avatarUrl: string;
+  }) => void;
+
+  // Navigation & Theme
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
 
@@ -46,14 +235,23 @@ interface AppState {
   isEditProfileOpen: boolean;
   setEditProfileOpen: (open: boolean) => void;
 
+  isAccountSwitcherOpen: boolean;
+  setAccountSwitcherOpen: (open: boolean) => void;
+
+  isAdminPanelOpen: boolean;
+  setAdminPanelOpen: (open: boolean) => void;
+
+  isModPanelOpen: boolean;
+  setModPanelOpen: (open: boolean) => void;
+
   chatNurseryId: string | null;
   chatPetName: string | null;
   openBreederChat: (nurseryId: string, petName?: string) => void;
   closeBreederChat: () => void;
 
   // Home category filter
-  homeCategory: 'all' | 'dogs' | 'cats' | 'birds' | 'rodents' | 'exotics';
-  setHomeCategory: (cat: 'all' | 'dogs' | 'cats' | 'birds' | 'rodents' | 'exotics') => void;
+  homeCategory: PetCategory;
+  setHomeCategory: (cat: PetCategory) => void;
 
   // Search & Filter state
   filters: SearchFilters;
@@ -61,7 +259,7 @@ interface AppState {
   resetFilters: () => void;
   openSearchWithQuery: (opts?: Partial<SearchFilters>) => void;
 
-  // Favorites & Comparison
+  // Per-Account Favorites, Comparison & Recently Viewed
   favoritePetIds: string[];
   toggleFavoritePet: (petId: string) => void;
   clearFavoritePets: () => void;
@@ -72,6 +270,25 @@ interface AppState {
   compareIds: string[];
   toggleCompare: (petId: string) => void;
   removeCompare: (petId: string) => void;
+
+  recentlyViewedIds: string[];
+
+  // Per-Account Shopping Cart
+  cartItems: CartItem[];
+  addToCart: (petId: string, includeKit?: boolean) => void;
+  removeFromCart: (petId: string) => void;
+  setCartQuantity: (petId: string, quantity: number) => void;
+  toggleCartItemSelected: (petId: string) => void;
+  toggleCartItemKit: (petId: string) => void;
+  clearCart: () => void;
+  checkoutCart: (opts: {
+    format: BookingFormat;
+    dateLabel: string;
+    timeSlot: string;
+    phone: string;
+    comment: string;
+    paymentMethod: BookingPaymentMethod;
+  }) => string | null;
 
   // Bookings & Contracts
   bookings: BookingRecord[];
@@ -92,9 +309,42 @@ interface AppState {
   profile: UserProfile;
   updateProfile: (patch: Partial<UserProfile>) => void;
 
-  // Live Telegram identity (non-persisted – read from TG WebApp on mount)
+  // Live Telegram identity
   tgIdentity: { name: string; username: string; avatarUrl: string; id: number } | null;
   setTgIdentity: (identity: AppState['tgIdentity']) => void;
+
+  // Live Realtime Catalog, Users, Bans, Roles & Logs
+  catalogItems: PetItem[];
+  rtOverrides: Record<string, CatalogOverride>;
+  rtCustomItems: PetItem[];
+  rtUsers: Record<number, RealtimeUserRecord>;
+  rtBans: Record<number, BanRecord>;
+  rtRoles: Record<number, UserRole>;
+  rtLogs: ActivityLogEntry[];
+  rtAnnouncement: SystemAnnouncement;
+  initRealtime: () => () => void;
+  heartbeatPresence: (logAction?: {
+    action: string;
+    detail: string;
+    tone?: ActivityLogEntry['tone'];
+  }) => Promise<void>;
+
+  // Admin & Moderator Actions
+  adminBanUser: (targetTgId: number, reason: string) => Promise<void>;
+  adminUnbanUser: (targetTgId: number) => Promise<void>;
+  adminSetRole: (targetTgId: number, role: 'user' | 'moderator') => Promise<void>;
+  adminSetAnnouncement: (text: string, active: boolean) => Promise<void>;
+  modUpdateItem: (patch: {
+    id: string;
+    price?: number;
+    oldPrice?: number | null;
+    depositAmount?: number;
+    status?: 'available' | 'reserved' | 'hidden';
+    isFeatured?: boolean;
+    homeStatus?: string;
+  }) => Promise<void>;
+  modAddOrEditCustomItem: (item: PetItem) => Promise<void>;
+  modDeleteCustomItem: (id: string) => Promise<void>;
 
   // Toasts
   toasts: ToastMessage[];
@@ -102,409 +352,802 @@ interface AppState {
   dismissToast: (id: string) => void;
 }
 
-const DEFAULT_FILTERS: SearchFilters = {
-  query: '',
-  activeTag: null,
-  categoryGroup: 'dogs',
-  minPrice: 10000,
-  maxPrice: 120000,
-  onlyVetPassport: true,
-  onlyPedigree: true,
-  onlyVetChecked: false,
-  onlyKidFriendly: false,
-  onlyDelivery: false,
-  cityScope: 'Москва (в пределах МКАД + 30 км)',
-  selectedBreed: null,
-  size: 'any',
-  coat: 'any',
-  features: [],
-  nurseryId: null,
-};
+const initialAccountBundle = resolveInitialAccount();
+const initialRealtime = loadLocalSharedState();
+syncActiveThemeMarker(initialAccountBundle.data.themeMode);
 
-const INITIAL_BOOKINGS: BookingRecord[] = [
-  {
-    id: 'LK-9042',
-    petId: 'oliver',
-    petName: 'Корги «Оливер»',
-    petBreed: 'Вельш-корги пемброк',
-    petAge: '3 мес.',
-    petImage:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuCW95wqPApXGfrEQ7hyL-FxgFwiKo51yPuGV0799FRPtUbiRwrTzgZurDuruO7l_OAUpApfJhmHx5AiT2yI-_UdhjCPZVFgh_dqXaC3JqLUsjv-9tgKnjG9zVs-ndkX7thnMlWoXxWhbKVMxzksUVL2PY34lbX8eqkJR5A8_jIPKF2S4uXYWQbHIsNY71_6R5Y1Yq6V-9tms5w0Q-ny2WBAwHDPj9JAkocvixpJCjA',
-    nurseryId: 'nursery-solnechny',
-    nurseryName: 'Питомник «Солнечный Хвост»',
-    breederName: 'Елена В.',
-    city: 'Москва',
-    address: 'Москва, ул. Баррикадная, 12',
-    metro: 'Питомник, подъезд 3, код домофона 42K',
-    driveTimeMin: 25,
-    mapPreviewImage: MOSCOW_MAP_PREVIEW,
-    format: 'meeting',
-    dateLabel: 'Завтра, 29 нояб.',
-    timeSlot: '16:00–18:00',
-    applicantName: 'Алексей Смирнов',
-    applicantHandle: '@alex_designer',
-    applicantPhone: '+7 (999) 123-45-67',
-    comment: 'Хотим приехать всей семьей с ребенком',
-    depositAmount: 5000,
-    deliveryFee: 0,
-    addOnKitPrice: 0,
-    remainderAmount: 50000,
-    paymentMethod: 'tg_pay',
-    status: 'active',
-    createdAt: '28 ноября, 14:20',
-    addedToCalendar: false,
-  },
-  {
-    id: 'LK-7814',
-    petId: 'kleo',
-    petName: 'Клео',
-    petBreed: 'Скоттиш-фолд',
-    petAge: '2.5 мес.',
-    petImage:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuCYPQuFVa3n8cPZstlrCQi--bjEt5zo1Sunw82gHcUZxghP1dOoAk44eezw7CiXY2_gUjMgbZutUbi_4mswGSze3-lLWn_Vte_4tn9eFDZWdXMKdvN-u_Sr8lbT3pl3R8YgnGxaH841I4BT-mZ_Utf6LGefAJcvhfP7igmyZ4lbWx9j_KqmsqK3RbfVXQgFHHxuZKfQwckN6MdfpGYxHdd2X6C-7XwXNTvSETV9YTY',
-    nurseryId: 'nursery-mooncat',
-    nurseryName: 'Питомник «MoonCat»',
-    breederName: 'Анна М.',
-    city: 'Москва',
-    address: 'Москва, пр-т Мира, 102',
-    metro: 'м. Алексеевская',
-    driveTimeMin: 20,
-    mapPreviewImage: MOSCOW_MAP_PREVIEW,
-    format: 'meeting',
-    dateLabel: '14 ноября',
-    timeSlot: '14:00–16:00',
-    applicantName: 'Алексей Смирнов',
-    applicantHandle: '@alex_designer',
-    applicantPhone: '+7 (999) 123-45-67',
-    comment: 'Предварительное знакомство',
-    depositAmount: 3800,
-    deliveryFee: 0,
-    addOnKitPrice: 0,
-    remainderAmount: 34200,
-    paymentMethod: 'card',
-    status: 'completed',
-    createdAt: '12 ноября, 11:05',
-    addedToCalendar: true,
-  },
-];
-
-export function computeMatchScore(pet: PetItem, profile: UserProfile): number {
-  let score = 74;
-  if (
-    (profile.lookingFor === 'dogs' && pet.category === 'dogs') ||
-    (profile.lookingFor === 'cats' && pet.category === 'cats') ||
-    (profile.lookingFor === 'other' && ['birds', 'rodents', 'exotics'].includes(pet.category))
-  ) {
-    score += 12;
-  }
-  if (profile.housing === 'apartment' && pet.housingFit.includes('apartment')) {
-    score += 5;
-  }
-  if (profile.hasKids && pet.kidFriendly) {
-    score += 4;
-  }
-  if (!profile.hasOtherPets || pet.otherPetsFriendly) {
-    score += 3;
-  }
-  if (profile.experience === 'beginner' && pet.difficulty === 'Подходит новичкам') {
-    score += 3;
-  }
-  return Math.min(99, Math.max(72, score));
+function persistCurrentAccount(get: () => AppState) {
+  const s = get();
+  saveAccountData(s.activeAccountId, extractPersistedSlice(s));
 }
 
-export const useAppStore = create<AppState>()(
-  persist(
-    (set, get) => ({
-      activeTab: 'home',
-      setActiveTab: (tab) => set({ activeTab: tab }),
+function applySharedRealtimeState(
+  set: (partial: Partial<AppState>) => void,
+  shared: SharedRealtimeState,
+) {
+  set({
+    rtOverrides: shared.overrides,
+    rtCustomItems: shared.customItems,
+    rtUsers: shared.users,
+    rtBans: shared.bans,
+    rtRoles: shared.roles,
+    rtLogs: shared.logs,
+    rtAnnouncement: shared.announcement,
+    catalogItems: mergeCatalog(shared.overrides, shared.customItems),
+  });
+}
 
-      themeMode: 'light',
-      setThemeMode: (mode) => set({ themeMode: mode }),
-      cycleThemeMode: () => {
-        const order: ThemeMode[] = ['light', 'dark', 'auto'];
-        const cur = get().themeMode;
-        const next = order[(order.indexOf(cur) + 1) % order.length];
-        set({ themeMode: next });
-        const label = next === 'dark' ? 'Тёмная тема' : next === 'light' ? 'Светлая тема' : 'Авто (как в Telegram)';
-        get().showToast(label, 'info');
-      },
+export const useAppStore = create<AppState>()((set, get) => ({
+  activeAccountId: initialAccountBundle.account.accountId,
+  activeTgId: initialAccountBundle.account.tgId,
+  deviceAccounts: initialAccountBundle.registry,
 
-      selectedCity: 'Москва',
-      setSelectedCity: (city) => set({ selectedCity: city }),
+  switchAccount: (accountId) => {
+    const state = get();
+    if (state.activeAccountId === accountId) return;
+    persistCurrentAccount(get);
 
+    const target = state.deviceAccounts.find((a) => a.accountId === accountId);
+    if (!target) return;
+    if (target.tgId === SUPER_ADMIN_TG_ID && !isLocalhostEnv() && !window.Telegram?.WebApp?.initData) {
+      return;
+    }
+
+    setActiveAccountId(target.accountId);
+    const loaded = loadAccountData(target);
+    syncActiveThemeMarker(loaded.themeMode);
+
+    set({
+      activeAccountId: target.accountId,
+      activeTgId: target.tgId,
+      ...loaded,
       activePetId: null,
-      openPetDetail: (petId) => set({ activePetId: petId }),
-      closePetDetail: () => set({ activePetId: null }),
-
       bookingPetId: null,
-      openBooking: (petId) => set({ bookingPetId: petId, activePetId: null }),
-      closeBooking: () => set({ bookingPetId: null }),
-
       confirmedBookingId: null,
-      openConfirmedBooking: (bookingId) => set({ confirmedBookingId: bookingId, bookingPetId: null }),
-      closeConfirmedBooking: () => set({ confirmedBookingId: null }),
+      isAccountSwitcherOpen: false,
+      isAdminPanelOpen: false,
+      isModPanelOpen: false,
+      activeTab: 'home',
+    });
 
-      isBreedParamsOpen: false,
-      setBreedParamsOpen: (open) => set({ isBreedParamsOpen: open }),
+    get().showToast(`Переключено на «${loaded.profile.storeName}»`, 'info');
+    void get().heartbeatPresence({
+      action: 'Смена аккаунта на устройстве',
+      detail: `${loaded.profile.name} (${loaded.profile.city})`,
+      tone: 'info',
+    });
+  },
 
-      isCompareOpen: false,
-      setCompareOpen: (open) => set({ isCompareOpen: open }),
+  createLocalAccount: ({ name, city, lookingFor }) => {
+    persistCurrentAccount(get);
+    const cleanName = name.trim() || 'Новый покупатель';
+    const tgId = Math.floor(1000000 + Math.random() * 8999999);
+    const accountId = `local_${tgId}`;
+    const firstName = cleanName.split(' ')[0] || cleanName;
+    const handle = `@user_${String(tgId).slice(-4)}`;
 
-      isEditProfileOpen: false,
-      setEditProfileOpen: (open) => set({ isEditProfileOpen: open }),
+    const newAccount: DeviceAccount = {
+      accountId,
+      tgId,
+      name: cleanName,
+      username: handle,
+      avatarUrl: '',
+      city,
+      storeName: `Витрина ${firstName}`,
+    };
 
-      chatNurseryId: null,
-      chatPetName: null,
-      openBreederChat: (nurseryId, petName) =>
-        set({ chatNurseryId: nurseryId, chatPetName: petName ?? null }),
-      closeBreederChat: () => set({ chatNurseryId: null, chatPetName: null }),
+    const seed = createAccountSeedData(newAccount);
+    seed.profile.lookingFor = lookingFor;
+    seed.homeCategory = lookingFor === 'cats' ? 'cats' : lookingFor === 'dogs' ? 'dogs' : 'all';
+    seed.filters.categoryGroup =
+      lookingFor === 'cats' ? 'cats' : lookingFor === 'dogs' ? 'dogs' : 'all';
 
-      homeCategory: 'all',
-      setHomeCategory: (homeCategory) => set({ homeCategory }),
+    saveAccountData(accountId, seed);
+    const nextRegistry = upsertDeviceAccount(newAccount);
+    setActiveAccountId(accountId);
+    syncActiveThemeMarker(seed.themeMode);
 
-      filters: DEFAULT_FILTERS,
-      updateFilters: (patch) =>
-        set((state) => ({ filters: { ...state.filters, ...patch } })),
-      resetFilters: () =>
-        set({
-          filters: {
-            ...DEFAULT_FILTERS,
-            onlyVetPassport: false,
-            onlyPedigree: false,
-            minPrice: 5000,
-            maxPrice: 120000,
-          },
-        }),
-      openSearchWithQuery: (opts) =>
-        set((state) => ({
-          activeTab: 'catalog',
-          activePetId: null,
-          filters: { ...state.filters, ...opts },
-        })),
+    set({
+      deviceAccounts: nextRegistry,
+      activeAccountId: accountId,
+      activeTgId: tgId,
+      ...seed,
+      isAccountSwitcherOpen: false,
+      isAdminPanelOpen: false,
+      isModPanelOpen: false,
+      activeTab: 'home',
+    });
 
-      favoritePetIds: ['oliver', 'luna', 'archi', 'zevs'],
-      toggleFavoritePet: (petId) => {
-        const current = get().favoritePetIds;
-        const exists = current.includes(petId);
-        if (exists) {
-          set({
-            favoritePetIds: current.filter((id) => id !== petId),
-            compareIds: get().compareIds.filter((id) => id !== petId),
-          });
-          get().showToast('Удалено из избранного', 'info');
-        } else {
-          set({ favoritePetIds: [petId, ...current] });
-          get().showToast('Добавлено в избранное', 'success');
-        }
+    get().showToast(`Создан отдельный магазин «${seed.profile.storeName}»`, 'success');
+    void get().heartbeatPresence({
+      action: 'Новый аккаунт создан',
+      detail: `${cleanName} (${city})`,
+      tone: 'success',
+    });
+  },
+
+  activateDevOwnerAccount: () => {
+    if (!isLocalhostEnv() || window.Telegram?.WebApp?.initData) return;
+    persistCurrentAccount(get);
+    const ownerAccount: DeviceAccount = {
+      accountId: `tg_${SUPER_ADMIN_TG_ID}`,
+      tgId: SUPER_ADMIN_TG_ID,
+      name: 'Владелец Лапок',
+      username: '@owner_7746688563',
+      avatarUrl: '',
+      city: 'Москва',
+      storeName: 'Магазин Владельца',
+    };
+    const nextRegistry = upsertDeviceAccount(ownerAccount);
+    const loaded = loadAccountData(ownerAccount);
+    setActiveAccountId(ownerAccount.accountId);
+    syncActiveThemeMarker(loaded.themeMode);
+
+    set({
+      deviceAccounts: nextRegistry,
+      activeAccountId: ownerAccount.accountId,
+      activeTgId: SUPER_ADMIN_TG_ID,
+      ...loaded,
+      isAccountSwitcherOpen: false,
+    });
+    get().showToast('Включён локальный профиль ID 7746688563', 'success');
+    void get().heartbeatPresence({
+      action: 'Вход владельца',
+      detail: `ID ${SUPER_ADMIN_TG_ID}`,
+      tone: 'warning',
+    });
+  },
+
+  syncTelegramUser: (tgUser) => {
+    const targetAccountId = `tg_${tgUser.id}`;
+    const state = get();
+    const acc: DeviceAccount = {
+      accountId: targetAccountId,
+      tgId: tgUser.id,
+      name: tgUser.name || 'Пользователь Telegram',
+      username: tgUser.username || `id:${tgUser.id}`,
+      avatarUrl: tgUser.avatarUrl || '',
+      city: state.activeAccountId === targetAccountId ? state.selectedCity : 'Москва',
+      storeName: `Витрина ${(tgUser.name || 'Гостя').split(' ')[0]}`,
+      isTelegramManaged: true,
+    };
+
+    const nextRegistry = upsertDeviceAccount(acc);
+    if (state.activeAccountId !== targetAccountId) {
+      persistCurrentAccount(get);
+      const loaded = loadAccountData(acc);
+      loaded.profile = {
+        ...loaded.profile,
+        name: tgUser.name || loaded.profile.name,
+        username: tgUser.username || loaded.profile.username,
+        avatarUrl: tgUser.avatarUrl || loaded.profile.avatarUrl,
+      };
+      setActiveAccountId(targetAccountId);
+      syncActiveThemeMarker(loaded.themeMode);
+      set({
+        deviceAccounts: nextRegistry,
+        activeAccountId: targetAccountId,
+        activeTgId: tgUser.id,
+        tgIdentity: tgUser,
+        ...loaded,
+      });
+    } else {
+      set((s) => ({
+        deviceAccounts: nextRegistry,
+        activeTgId: tgUser.id,
+        tgIdentity: tgUser,
+        profile: {
+          ...s.profile,
+          name: tgUser.name || s.profile.name,
+          username: tgUser.username || s.profile.username,
+          avatarUrl: tgUser.avatarUrl || s.profile.avatarUrl,
+        },
+      }));
+      persistCurrentAccount(get);
+    }
+
+    void get().heartbeatPresence({
+      action: 'Вход в Mini App',
+      detail: `${acc.name} (${getPlatformName()})`,
+      tone: 'info',
+    });
+  },
+
+  activeTab: 'home',
+  setActiveTab: (activeTab) => set({ activeTab }),
+
+  themeMode: initialAccountBundle.data.themeMode,
+  setThemeMode: (themeMode) => {
+    set({ themeMode });
+    persistCurrentAccount(get);
+  },
+  cycleThemeMode: () => {
+    const order: ThemeMode[] = ['light', 'dark', 'auto'];
+    const cur = get().themeMode;
+    const next = order[(order.indexOf(cur) + 1) % order.length]!;
+    set({ themeMode: next });
+    persistCurrentAccount(get);
+    const label =
+      next === 'dark' ? 'Тёмная тема' : next === 'light' ? 'Светлая тема' : 'Авто (как в Telegram)';
+    get().showToast(label, 'info');
+  },
+
+  selectedCity: initialAccountBundle.data.selectedCity,
+  setSelectedCity: (selectedCity) => {
+    set((s) => ({
+      selectedCity,
+      profile: { ...s.profile, city: selectedCity },
+      deviceAccounts: s.deviceAccounts.map((a) =>
+        a.accountId === s.activeAccountId ? { ...a, city: selectedCity } : a,
+      ),
+    }));
+    persistCurrentAccount(get);
+    void get().heartbeatPresence();
+  },
+
+  activePetId: null,
+  openPetDetail: (petId) => {
+    set((s) => ({
+      activePetId: petId,
+      recentlyViewedIds: [petId, ...s.recentlyViewedIds.filter((id) => id !== petId)].slice(0, 10),
+    }));
+    persistCurrentAccount(get);
+  },
+  closePetDetail: () => set({ activePetId: null }),
+
+  bookingPetId: null,
+  openBooking: (petId) => set({ bookingPetId: petId, activePetId: null }),
+  closeBooking: () => set({ bookingPetId: null }),
+
+  confirmedBookingId: null,
+  openConfirmedBooking: (bookingId) => set({ confirmedBookingId: bookingId, bookingPetId: null }),
+  closeConfirmedBooking: () => set({ confirmedBookingId: null }),
+
+  isBreedParamsOpen: false,
+  setBreedParamsOpen: (isBreedParamsOpen) => set({ isBreedParamsOpen }),
+
+  isCompareOpen: false,
+  setCompareOpen: (isCompareOpen) => set({ isCompareOpen }),
+
+  isEditProfileOpen: false,
+  setEditProfileOpen: (isEditProfileOpen) => set({ isEditProfileOpen }),
+
+  isAccountSwitcherOpen: false,
+  setAccountSwitcherOpen: (isAccountSwitcherOpen) => set({ isAccountSwitcherOpen }),
+
+  isAdminPanelOpen: false,
+  setAdminPanelOpen: (isAdminPanelOpen) => set({ isAdminPanelOpen }),
+
+  isModPanelOpen: false,
+  setModPanelOpen: (isModPanelOpen) => set({ isModPanelOpen }),
+
+  chatNurseryId: null,
+  chatPetName: null,
+  openBreederChat: (nurseryId, petName) =>
+    set({ chatNurseryId: nurseryId, chatPetName: petName ?? null }),
+  closeBreederChat: () => set({ chatNurseryId: null, chatPetName: null }),
+
+  homeCategory: initialAccountBundle.data.homeCategory,
+  setHomeCategory: (homeCategory) => {
+    set({ homeCategory });
+    persistCurrentAccount(get);
+  },
+
+  filters: initialAccountBundle.data.filters,
+  updateFilters: (patch) => {
+    set((state) => ({ filters: { ...state.filters, ...patch } }));
+    persistCurrentAccount(get);
+  },
+  resetFilters: () => {
+    set({
+      filters: {
+        ...DEFAULT_FILTERS,
+        minPrice: 4000,
+        maxPrice: 150000,
       },
-      clearFavoritePets: () => {
-        set({ favoritePetIds: [], compareIds: [] });
-        get().showToast('Список избранного очищен', 'info');
-      },
+    });
+    persistCurrentAccount(get);
+  },
+  openSearchWithQuery: (opts) => {
+    set((state) => ({
+      activeTab: 'catalog',
+      activePetId: null,
+      filters: { ...state.filters, ...opts },
+    }));
+    persistCurrentAccount(get);
+  },
 
-      favoriteNurseryIds: ['nursery-solnechny', 'nursery-mooncat'],
-      toggleFavoriteNursery: (nurseryId) => {
-        const current = get().favoriteNurseryIds;
-        const exists = current.includes(nurseryId);
+  favoritePetIds: initialAccountBundle.data.favoritePetIds,
+  toggleFavoritePet: (petId) => {
+    const current = get().favoritePetIds;
+    const exists = current.includes(petId);
+    if (exists) {
+      set({
+        favoritePetIds: current.filter((id) => id !== petId),
+        compareIds: get().compareIds.filter((id) => id !== petId),
+      });
+      get().showToast('Удалено из избранного', 'info');
+    } else {
+      set({ favoritePetIds: [petId, ...current] });
+      get().showToast('Добавлено в избранное', 'success');
+    }
+    persistCurrentAccount(get);
+    void get().heartbeatPresence();
+  },
+  clearFavoritePets: () => {
+    set({ favoritePetIds: [], compareIds: [] });
+    persistCurrentAccount(get);
+    get().showToast('Список избранного очищен', 'info');
+  },
+
+  favoriteNurseryIds: initialAccountBundle.data.favoriteNurseryIds,
+  toggleFavoriteNursery: (nurseryId) => {
+    const current = get().favoriteNurseryIds;
+    const exists = current.includes(nurseryId);
+    set({
+      favoriteNurseryIds: exists
+        ? current.filter((id) => id !== nurseryId)
+        : [nurseryId, ...current],
+    });
+    persistCurrentAccount(get);
+    get().showToast(
+      exists ? 'Питомник удалён из подписок' : 'Питомник сохранён в подписки',
+      exists ? 'info' : 'success',
+    );
+  },
+
+  compareIds: initialAccountBundle.data.compareIds,
+  toggleCompare: (petId) => {
+    const current = get().compareIds;
+    if (current.includes(petId)) {
+      set({ compareIds: current.filter((id) => id !== petId) });
+      persistCurrentAccount(get);
+      return;
+    }
+    if (current.length >= 3) {
+      get().showToast('Можно сравнить до 3 позиций одновременно', 'warning');
+      return;
+    }
+    set({ compareIds: [...current, petId] });
+    persistCurrentAccount(get);
+  },
+  removeCompare: (petId) => {
+    set((state) => ({ compareIds: state.compareIds.filter((id) => id !== petId) }));
+    persistCurrentAccount(get);
+  },
+
+  recentlyViewedIds: initialAccountBundle.data.recentlyViewedIds,
+
+  cartItems: initialAccountBundle.data.cartItems,
+  addToCart: (petId, includeKit = false) => {
+    const pet = get().catalogItems.find((p) => p.id === petId);
+    if (!pet) return;
+    if (pet.status === 'reserved' || pet.status === 'hidden') {
+      get().showToast('Эта позиция сейчас недоступна для добавления', 'warning');
+      return;
+    }
+
+    const cur = get().cartItems;
+    const existing = cur.find((c) => c.petId === petId);
+    if (existing) {
+      if (pet.kind === 'accessory') {
         set({
-          favoriteNurseryIds: exists
-            ? current.filter((id) => id !== nurseryId)
-            : [nurseryId, ...current],
+          cartItems: cur.map((c) =>
+            c.petId === petId ? { ...c, quantity: c.quantity + 1, selected: true } : c,
+          ),
         });
-        get().showToast(
-          exists ? 'Питомник удалён из подписок' : 'Питомник сохранён в подписки',
-          exists ? 'info' : 'success',
-        );
-      },
-
-      compareIds: ['oliver', 'luna'],
-      toggleCompare: (petId) => {
-        const current = get().compareIds;
-        if (current.includes(petId)) {
-          set({ compareIds: current.filter((id) => id !== petId) });
-          return;
-        }
-        if (current.length >= 3) {
-          get().showToast('Можно сравнить до 3 питомцев одновременно', 'warning');
-          return;
-        }
-        set({ compareIds: [...current, petId] });
-      },
-      removeCompare: (petId) =>
-        set((state) => ({ compareIds: state.compareIds.filter((id) => id !== petId) })),
-
-      bookings: INITIAL_BOOKINGS,
-      createBooking: (booking) =>
-        set((state) => ({
-          bookings: [booking, ...state.bookings],
-          notifications: [
-            {
-              id: `notif-${Date.now()}`,
-              title: `Бронь ${booking.id} подтверждена`,
-              body: `Задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽ захолдирован на эскроу. Встреча: ${booking.dateLabel}, ${booking.timeSlot}.`,
-              time: 'Только что',
-              type: 'booking',
-              read: false,
-              petId: booking.petId,
-            },
-            ...state.notifications,
-          ],
-        })),
-      toggleBookingCalendar: (bookingId) =>
-        set((state) => ({
-          bookings: state.bookings.map((b) =>
-            b.id === bookingId ? { ...b, addedToCalendar: true } : b,
-          ),
-        })),
-      cancelBooking: (bookingId) => {
-        set((state) => ({
-          bookings: state.bookings.map((b) =>
-            b.id === bookingId ? { ...b, status: 'cancelled' } : b,
-          ),
-        }));
-        get().showToast('Бронь отменена. Задаток возвращён на счёт', 'info');
-      },
-
-      chatThreads: {
-        'nursery-solnechny': [
+        get().showToast(`Количество «${pet.name}» увеличено`, 'success');
+      } else {
+        get().showToast(`«${pet.name}» уже в вашей корзине`, 'info');
+      }
+    } else {
+      set({
+        cartItems: [
           {
-            id: 'm1',
-            sender: 'breeder',
-            text: 'Здравствуйте! Оливер сегодня прошёл плановый осмотр у ветеринара — малыш бодрый, весит 3,4 кг. Можем показать по видео или ждём вас завтра на Баррикадной.',
-            time: '12:40',
+            petId,
+            quantity: 1,
+            includeKit,
+            selected: true,
+            addedAt: 'Только что',
           },
+          ...cur,
         ],
-        'nursery-mooncat': [
-          {
-            id: 'm2',
-            sender: 'breeder',
-            text: 'Добрый день! У Клео готовы результаты гентестов и метрика WCF. Подскажите, в какой день вам удобно приехать познакомиться?',
-            time: 'Вчера',
-          },
-        ],
-      },
-      sendChatMessage: (nurseryId, text) => {
-        const now = new Date();
-        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const existing = get().chatThreads[nurseryId] || [];
-        const userMsg: ChatMessage = { id: `u-${Date.now()}`, sender: 'user', text, time };
-        set((state) => ({
-          chatThreads: {
-            ...state.chatThreads,
-            [nurseryId]: [...existing, userMsg],
-          },
-        }));
+      });
+      get().showToast(`«${pet.name}» добавлен в корзину`, 'success');
+    }
 
-        setTimeout(() => {
-          const reply: ChatMessage = {
-            id: `b-${Date.now() + 1}`,
-            sender: 'breeder',
-            text: 'Спасибо за сообщение! Документы РКФ/WCF и оригинал ветпаспорта приготовлю к вашему визиту. До связи в «Лапках»!',
-            time,
-          };
-          set((state) => ({
-            chatThreads: {
-              ...state.chatThreads,
-              [nurseryId]: [...(state.chatThreads[nurseryId] || []), reply],
-            },
-          }));
-        }, 700);
-      },
+    persistCurrentAccount(get);
+    void get().heartbeatPresence({
+      action: 'Добавление в корзину',
+      detail: `${pet.name} (${pet.price.toLocaleString('ru-RU')} ₽)`,
+      tone: 'info',
+    });
+  },
 
+  removeFromCart: (petId) => {
+    set((s) => ({ cartItems: s.cartItems.filter((c) => c.petId !== petId) }));
+    persistCurrentAccount(get);
+    get().showToast('Позиция удалена из корзины', 'info');
+    void get().heartbeatPresence();
+  },
+
+  setCartQuantity: (petId, quantity) => {
+    if (quantity <= 0) {
+      get().removeFromCart(petId);
+      return;
+    }
+    const pet = get().catalogItems.find((p) => p.id === petId);
+    const safeQty = pet?.kind === 'accessory' ? Math.min(10, quantity) : 1;
+    set((s) => ({
+      cartItems: s.cartItems.map((c) => (c.petId === petId ? { ...c, quantity: safeQty } : c)),
+    }));
+    persistCurrentAccount(get);
+    void get().heartbeatPresence();
+  },
+
+  toggleCartItemSelected: (petId) => {
+    set((s) => ({
+      cartItems: s.cartItems.map((c) => (c.petId === petId ? { ...c, selected: !c.selected } : c)),
+    }));
+    persistCurrentAccount(get);
+  },
+
+  toggleCartItemKit: (petId) => {
+    set((s) => ({
+      cartItems: s.cartItems.map((c) =>
+        c.petId === petId ? { ...c, includeKit: !c.includeKit } : c,
+      ),
+    }));
+    persistCurrentAccount(get);
+  },
+
+  clearCart: () => {
+    set({ cartItems: [] });
+    persistCurrentAccount(get);
+    get().showToast('Корзина очищена', 'info');
+    void get().heartbeatPresence();
+  },
+
+  checkoutCart: ({ format, dateLabel, timeSlot, phone, comment, paymentMethod }) => {
+    const state = get();
+    const selectedItems = state.cartItems.filter((c) => c.selected);
+    if (selectedItems.length === 0) return null;
+
+    const newBookings: BookingRecord[] = [];
+    const newNotifs: AppNotification[] = [];
+    let firstId: string | null = null;
+
+    selectedItems.forEach((ci, idx) => {
+      const pet = state.catalogItems.find((p) => p.id === ci.petId);
+      if (!pet) return;
+      const nursery = getNurseryById(pet.nurseryId);
+      const kit = ADDON_KITS.find((k) => k.id === pet.recommendedKitId) ?? ADDON_KITS[0]!;
+      const kitPrice = ci.includeKit && pet.kind !== 'accessory' ? kit.price : 0;
+      const deliveryFee = format === 'delivery' && idx === 0 ? 2500 : 0;
+      const itemDeposit = pet.depositAmount * ci.quantity + deliveryFee;
+      const itemTotal = pet.price * ci.quantity + kitPrice;
+      const remainder = Math.max(0, itemTotal - pet.depositAmount * ci.quantity);
+      const bookingId = `LK-${Math.floor(1000 + Math.random() * 8999)}`;
+      if (!firstId) firstId = bookingId;
+
+      newBookings.push({
+        id: bookingId,
+        petId: pet.id,
+        petName: ci.quantity > 1 ? `${pet.name} × ${ci.quantity}` : pet.name,
+        petBreed: pet.breed,
+        petAge: pet.ageLabel,
+        petImage: pet.image,
+        nurseryId: nursery.id,
+        nurseryName: `Питомник «${nursery.name}»`,
+        breederName: nursery.ownerName,
+        city: pet.city,
+        address: nursery.address,
+        metro: nursery.metro,
+        driveTimeMin: nursery.driveTimeMin,
+        mapPreviewImage: nursery.mapPreviewImage,
+        format,
+        dateLabel,
+        timeSlot,
+        applicantName: state.profile.name,
+        applicantHandle: state.profile.username,
+        applicantPhone: phone || state.profile.phone,
+        comment,
+        depositAmount: itemDeposit,
+        deliveryFee,
+        addOnKitTitle: kitPrice > 0 ? kit.title : undefined,
+        addOnKitPrice: kitPrice,
+        remainderAmount: remainder,
+        paymentMethod,
+        status: 'active',
+        createdAt: 'Только что',
+        addedToCalendar: false,
+      });
+
+      newNotifs.push({
+        id: `notif-${Date.now()}-${idx}`,
+        title: `Заказ ${bookingId} оформлен`,
+        body: `${pet.name}: депозит ${itemDeposit.toLocaleString('ru-RU')} ₽ на эскроу. ${dateLabel}, ${timeSlot}.`,
+        time: 'Только что',
+        type: 'booking',
+        read: false,
+        petId: pet.id,
+      });
+    });
+
+    if (newBookings.length === 0) return null;
+
+    set((s) => ({
+      bookings: [...newBookings, ...s.bookings],
+      notifications: [...newNotifs, ...s.notifications],
+      cartItems: s.cartItems.filter((c) => !c.selected),
+      confirmedBookingId: firstId,
+    }));
+    persistCurrentAccount(get);
+
+    get().showToast(`Оформлено позиций: ${newBookings.length} через эскроу`, 'success');
+    void get().heartbeatPresence({
+      action: 'Оформление корзины',
+      detail: `${newBookings.length} поз. на эскроу (${paymentMethod})`,
+      tone: 'success',
+    });
+    return firstId;
+  },
+
+  bookings: initialAccountBundle.data.bookings,
+  createBooking: (booking) => {
+    set((state) => ({
+      bookings: [booking, ...state.bookings],
       notifications: [
         {
-          id: 'n1',
-          title: 'Встреча с Оливером завтра',
-          body: 'Заводчик Елена В. («Солнечный Хвост») подтвердила время 16:00–18:00.',
-          time: '15 мин назад',
+          id: `notif-${Date.now()}`,
+          title: `Бронь ${booking.id} подтверждена`,
+          body: `Задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽ захолдирован на эскроу. Встреча: ${booking.dateLabel}, ${booking.timeSlot}.`,
+          time: 'Только что',
           type: 'booking',
           read: false,
-          petId: 'oliver',
+          petId: booking.petId,
         },
-        {
-          id: 'n2',
-          title: 'Ветконтроль РКФ пройден',
-          body: 'Для щенка «Малыш Моти» загружен свежий ветсертификат и чип.',
-          time: '2 ч назад',
-          type: 'vet',
-          read: false,
-          petId: 'moti',
-        },
-        {
-          id: 'n3',
-          title: 'Снижение спроса в вашей подборке',
-          body: 'У британки Луны остался последний свободный котёнок ny12.',
-          time: 'Вчера',
-          type: 'nursery',
-          read: true,
-          petId: 'luna',
-        },
+        ...state.notifications,
       ],
-      markAllNotificationsRead: () =>
-        set((state) => ({
-          notifications: state.notifications.map((n) => ({ ...n, read: true })),
-        })),
-      markNotificationRead: (id) =>
-        set((state) => ({
-          notifications: state.notifications.map((n) =>
-            n.id === id ? { ...n, read: true } : n,
-          ),
-        })),
+    }));
+    persistCurrentAccount(get);
+    void get().heartbeatPresence({
+      action: 'Новая бронь',
+      detail: `${booking.petName} — задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽`,
+      tone: 'success',
+    });
+  },
+  toggleBookingCalendar: (bookingId) => {
+    set((state) => ({
+      bookings: state.bookings.map((b) =>
+        b.id === bookingId ? { ...b, addedToCalendar: true } : b,
+      ),
+    }));
+    persistCurrentAccount(get);
+  },
+  cancelBooking: (bookingId) => {
+    set((state) => ({
+      bookings: state.bookings.map((b) =>
+        b.id === bookingId ? { ...b, status: 'cancelled' } : b,
+      ),
+    }));
+    persistCurrentAccount(get);
+    get().showToast('Бронь отменена. Задаток возвращён на счёт', 'info');
+  },
 
-      profile: {
-        name: 'Алексей Смирнов',
-        username: '@alex_designer',
-        phone: '+7 (999) 123-45-67',
-        email: 'alex.smirnov@example.com',
-        emailVerified: true,
-        city: 'Москва',
-        district: 'Москва, м. Крылатское',
-        avatarUrl: USER_AVATAR_DEFAULT,
-        gosuslugiVerified: true,
-        gosuslugiDate: '14 февраля 2025 г.',
-        tgCloudPasswordActive: true,
-        verifiedCardMask: 'MIR •••• 8841',
-        lookingFor: 'dogs',
-        experience: 'medium',
-        housing: 'apartment',
-        hasKids: true,
-        hasOtherPets: false,
-        botNotifications: true,
+  chatThreads: initialAccountBundle.data.chatThreads,
+  sendChatMessage: (nurseryId, text) => {
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const existing = get().chatThreads[nurseryId] || [];
+    const userMsg: ChatMessage = { id: `u-${Date.now()}`, sender: 'user', text, time };
+    set((state) => ({
+      chatThreads: {
+        ...state.chatThreads,
+        [nurseryId]: [...existing, userMsg],
       },
-      updateProfile: (patch) => {
-        set((state) => ({ profile: { ...state.profile, ...patch } }));
-        if (patch.city) {
-          set({ selectedCity: patch.city });
-        }
-      },
+    }));
+    persistCurrentAccount(get);
 
-      tgIdentity: null,
-      setTgIdentity: (identity) => set({ tgIdentity: identity }),
+    setTimeout(() => {
+      const reply: ChatMessage = {
+        id: `b-${Date.now() + 1}`,
+        sender: 'breeder',
+        text: 'Спасибо за сообщение! Документы и ветпаспорт приготовлю к вашему визиту. До связи в «Лапках»!',
+        time,
+      };
+      set((state) => ({
+        chatThreads: {
+          ...state.chatThreads,
+          [nurseryId]: [...(state.chatThreads[nurseryId] || []), reply],
+        },
+      }));
+      persistCurrentAccount(get);
+    }, 700);
+  },
 
-      toasts: [],
-      showToast: (text, tone = 'success') => {
-        const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        set((state) => ({ toasts: [...state.toasts.slice(-2), { id, text, tone }] }));
-        setTimeout(() => {
-          set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
-        }, 2600);
-      },
-      dismissToast: (id) =>
-        set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
-    }),
-    {
-      name: 'lapki-storage-v1',
-      partialize: (state) => ({
-        themeMode: state.themeMode,
-        selectedCity: state.selectedCity,
-        favoritePetIds: state.favoritePetIds,
-        favoriteNurseryIds: state.favoriteNurseryIds,
-        compareIds: state.compareIds,
-        bookings: state.bookings,
-        chatThreads: state.chatThreads,
-        notifications: state.notifications,
-        profile: state.profile,
-      }),
-    },
-  ),
-);
+  notifications: initialAccountBundle.data.notifications,
+  markAllNotificationsRead: () => {
+    set((state) => ({
+      notifications: state.notifications.map((n) => ({ ...n, read: true })),
+    }));
+    persistCurrentAccount(get);
+  },
+  markNotificationRead: (id) => {
+    set((state) => ({
+      notifications: state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }));
+    persistCurrentAccount(get);
+  },
+
+  profile: initialAccountBundle.data.profile,
+  updateProfile: (patch) => {
+    set((state) => ({
+      profile: { ...state.profile, ...patch },
+      ...(patch.city ? { selectedCity: patch.city } : {}),
+      deviceAccounts: state.deviceAccounts.map((a) =>
+        a.accountId === state.activeAccountId
+          ? {
+              ...a,
+              name: patch.name ?? a.name,
+              city: patch.city ?? a.city,
+              storeName: patch.storeName ?? a.storeName,
+            }
+          : a,
+      ),
+    }));
+    persistCurrentAccount(get);
+    void get().heartbeatPresence();
+  },
+
+  tgIdentity: null,
+  setTgIdentity: (tgIdentity) => set({ tgIdentity }),
+
+  // Live Realtime state
+  catalogItems: mergeCatalog(initialRealtime.overrides, initialRealtime.customItems),
+  rtOverrides: initialRealtime.overrides,
+  rtCustomItems: initialRealtime.customItems,
+  rtUsers: initialRealtime.users,
+  rtBans: initialRealtime.bans,
+  rtRoles: initialRealtime.roles,
+  rtLogs: initialRealtime.logs,
+  rtAnnouncement: initialRealtime.announcement,
+
+  initRealtime: () => {
+    let active = true;
+    fetchInitialRealtimeState()
+      .then((shared) => {
+        if (active) applySharedRealtimeState(set, shared);
+      })
+      .catch(() => {});
+
+    const unsub = subscribeRealtimeUpdates((shared) => {
+      if (active) applySharedRealtimeState(set, shared);
+    });
+
+    void get().heartbeatPresence();
+    const interval = setInterval(() => {
+      if (active) void get().heartbeatPresence();
+    }, 15000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      unsub();
+    };
+  },
+
+  heartbeatPresence: async (logAction) => {
+    const s = get();
+    const spent = s.bookings
+      .filter((b) => b.status !== 'cancelled')
+      .reduce((sum, b) => sum + b.depositAmount, 0);
+
+    const record: RealtimeUserRecord = {
+      tgId: s.activeTgId,
+      accountId: s.activeAccountId,
+      name: s.tgIdentity?.name || s.profile.name,
+      username: s.tgIdentity?.username || s.profile.username,
+      avatarUrl: s.tgIdentity?.avatarUrl || s.profile.avatarUrl,
+      city: s.selectedCity,
+      platform: getPlatformName(),
+      cartCount: s.cartItems.reduce((sum, c) => sum + c.quantity, 0),
+      favoritesCount: s.favoritePetIds.length,
+      bookingsCount: s.bookings.length,
+      totalSpent: spent,
+      online: true,
+      lastSeenAt: Date.now(),
+    };
+
+    const nextShared = await publishPresence(record, logAction);
+    if (nextShared) {
+      applySharedRealtimeState(set, nextShared);
+    }
+  },
+
+  adminBanUser: async (targetTgId, reason) => {
+    const s = get();
+    const next = await dispatchAdminAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'ban', targetTgId, reason },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast(`Пользователь ID ${targetTgId} заблокирован`, 'warning');
+  },
+
+  adminUnbanUser: async (targetTgId) => {
+    const s = get();
+    const next = await dispatchAdminAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'unban', targetTgId },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast(`Пользователь ID ${targetTgId} разблокирован`, 'success');
+  },
+
+  adminSetRole: async (targetTgId, role) => {
+    const s = get();
+    const next = await dispatchAdminAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'set_role', targetTgId, role },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast(
+      role === 'moderator'
+        ? `ID ${targetTgId} назначен модератором`
+        : `Права модератора сняты с ID ${targetTgId}`,
+      'info',
+    );
+  },
+
+  adminSetAnnouncement: async (text, active) => {
+    const s = get();
+    const next = await dispatchAdminAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'set_announcement', text, active },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast(active ? 'Объявление опубликовано на витрине' : 'Объявление скрыто', 'info');
+  },
+
+  modUpdateItem: async (patch) => {
+    const s = get();
+    const next = await dispatchModAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'update_override', ...patch },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast('Изменения применены в реальном времени', 'success');
+  },
+
+  modAddOrEditCustomItem: async (item) => {
+    const s = get();
+    const next = await dispatchModAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'upsert_custom_item', item },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast(`Товар «${item.name}» опубликован в каталоге`, 'success');
+  },
+
+  modDeleteCustomItem: async (id) => {
+    const s = get();
+    const next = await dispatchModAction(
+      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+      { action: 'delete_custom_item', id },
+    );
+    applySharedRealtimeState(set, next);
+    get().showToast('Товар удалён из каталога', 'info');
+  },
+
+  toasts: [],
+  showToast: (text, tone = 'success') => {
+    const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    set((state) => ({ toasts: [...state.toasts.slice(-2), { id, text, tone }] }));
+    setTimeout(() => {
+      set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
+    }, 2600);
+  },
+  dismissToast: (id) =>
+    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+}));

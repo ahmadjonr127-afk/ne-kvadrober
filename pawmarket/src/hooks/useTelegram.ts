@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useMemo } from 'react';
+import { useEffect, useCallback, useMemo, useState } from 'react';
 import type { TelegramWebApp } from '../types/telegram';
 import { useAppStore } from '../store/useAppStore';
 
@@ -6,9 +6,43 @@ function getTg(): TelegramWebApp | undefined {
   return window.Telegram?.WebApp;
 }
 
+export function useResolvedDarkTheme(): boolean {
+  const themeMode = useAppStore((s) => s.themeMode);
+  const [sysDark, setSysDark] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? (window.Telegram?.WebApp?.colorScheme === 'dark' ||
+          (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false))
+      : false,
+  );
+
+  useEffect(() => {
+    const tg = getTg();
+    const update = () => {
+      const tgScheme = tg?.colorScheme;
+      setSysDark(
+        tgScheme
+          ? tgScheme === 'dark'
+          : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false),
+      );
+    };
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    mq?.addEventListener?.('change', update);
+    tg?.onEvent('themeChanged', update);
+    return () => {
+      mq?.removeEventListener?.('change', update);
+      tg?.offEvent('themeChanged', update);
+    };
+  }, []);
+
+  if (themeMode === 'dark') return true;
+  if (themeMode === 'light') return false;
+  return sysDark;
+}
+
 export function useTelegramInit() {
   const themeMode = useAppStore((s) => s.themeMode);
-  const setTgIdentity = useAppStore((s) => s.setTgIdentity);
+  const syncTelegramUser = useAppStore((s) => s.syncTelegramUser);
+  const initRealtime = useAppStore((s) => s.initRealtime);
 
   useEffect(() => {
     const tg = getTg();
@@ -24,7 +58,7 @@ export function useTelegramInit() {
         const tgScheme = tg?.colorScheme;
         isDark = tgScheme
           ? tgScheme === 'dark'
-          : window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+          : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
       }
 
       root.classList.toggle('dark', isDark);
@@ -41,25 +75,33 @@ export function useTelegramInit() {
     };
 
     applyTheme();
-
     const mediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
     mediaQuery?.addEventListener?.('change', applyTheme);
+    tg?.onEvent('themeChanged', applyTheme);
+
+    return () => {
+      mediaQuery?.removeEventListener?.('change', applyTheme);
+      tg?.offEvent('themeChanged', applyTheme);
+    };
+  }, [themeMode]);
+
+  useEffect(() => {
+    const tg = getTg();
 
     if (tg) {
       try {
         tg.ready();
         tg.expand();
         tg.enableClosingConfirmation?.();
-        tg.onEvent('themeChanged', applyTheme);
+        tg.disableVerticalSwipes?.();
 
-        // Sync real Telegram user identity into store
         const tgUser = tg.initDataUnsafe?.user;
         if (tgUser) {
-          setTgIdentity({
-            name: [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' '),
-            username: tgUser.username ? `@${tgUser.username}` : '',
-            avatarUrl: tgUser.photo_url ?? '',
+          syncTelegramUser({
             id: tgUser.id,
+            name: [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' '),
+            username: tgUser.username ? `@${tgUser.username}` : `id:${tgUser.id}`,
+            avatarUrl: tgUser.photo_url ?? '',
           });
         }
       } catch {
@@ -76,19 +118,21 @@ export function useTelegramInit() {
     tg?.onEvent('viewportChanged', syncViewport);
     window.addEventListener('resize', syncViewport);
 
+    const stopRealtime = initRealtime();
+
     return () => {
-      mediaQuery?.removeEventListener?.('change', applyTheme);
-      tg?.offEvent('themeChanged', applyTheme);
+      stopRealtime();
       tg?.offEvent('viewportChanged', syncViewport);
       window.removeEventListener('resize', syncViewport);
     };
-  }, [themeMode, setTgIdentity]);
+  }, [syncTelegramUser, initRealtime]);
 }
 
 export function useTelegram() {
   const tg = getTg();
   const isTelegramEnv = Boolean(tg?.initData);
   const profile = useAppStore((s) => s.profile);
+  const activeTgId = useAppStore((s) => s.activeTgId);
 
   const user = useMemo(() => {
     const tgUser = tg?.initDataUnsafe?.user;
@@ -103,13 +147,13 @@ export function useTelegram() {
       };
     }
     return {
-      id: 9042817,
-      firstName: profile.name.split(' ')[0] || 'Алексей',
+      id: activeTgId,
+      firstName: profile.name.split(' ')[0] || 'Гость',
       fullName: profile.name,
       username: profile.username,
       photoUrl: profile.avatarUrl,
     };
-  }, [tg, profile.name, profile.username, profile.avatarUrl]);
+  }, [tg, activeTgId, profile.name, profile.username, profile.avatarUrl]);
 
   const haptic = useMemo(
     () => ({

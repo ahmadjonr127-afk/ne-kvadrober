@@ -15,21 +15,29 @@ import {
   Truck,
   Video,
 } from 'lucide-react';
-import { ADDON_KITS, PETS } from '../../data/pets';
+import { ADDON_KITS } from '../../data/pets';
 import { getNurseryById } from '../../data/nurseries';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import SmartImage from '../common/SmartImage';
+import Avatar from '../common/Avatar';
 import { formatPhone, formatPrice, formatStars, formatTon } from '../../utils/format';
 import type { BookingFormat, BookingPaymentMethod } from '../../types';
 import { cn } from '../../utils/cn';
 
-const DATE_OPTIONS = [
-  { top: 'Сегодня', main: '28 ноя' },
-  { top: 'Завтра', main: '29 ноя' },
-  { top: 'Сб', main: '30 ноя' },
-  { top: 'Вс', main: '1 дек' },
-];
+function buildDynamicDates() {
+  const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+  const dayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' });
+  return [0, 1, 2, 3].map((offset) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    const rawTop = offset === 0 ? 'Сегодня' : offset === 1 ? 'Завтра' : dayFmt.format(d).replace('.', '');
+    return {
+      top: rawTop.charAt(0).toUpperCase() + rawTop.slice(1),
+      main: dateFmt.format(d).replace('.', ''),
+    };
+  });
+}
 
 const TIME_SLOTS = ['14:00 – 16:00', '16:00 – 18:00', '18:00 – 20:00'];
 
@@ -43,6 +51,7 @@ export default function BookingSheet() {
 }
 
 function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const closeBooking = useAppStore((s) => s.closeBooking);
   const createBooking = useAppStore((s) => s.createBooking);
   const openConfirmedBooking = useAppStore((s) => s.openConfirmedBooking);
@@ -53,12 +62,18 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
 
   const displayName = tgIdentity?.name || profile.name;
   const displayUsername = tgIdentity?.username || profile.username;
+  const displayAvatar = tgIdentity?.avatarUrl || profile.avatarUrl;
 
-  const pet = useMemo(() => PETS.find((p) => p.id === bookingPetId), [bookingPetId]);
+  const pet = useMemo(
+    () => catalogItems.find((p) => p.id === bookingPetId),
+    [catalogItems, bookingPetId],
+  );
   const nursery = pet ? getNurseryById(pet.nurseryId) : null;
   const recommendedKit = pet
     ? ADDON_KITS.find((k) => k.id === pet.recommendedKitId) ?? ADDON_KITS[0]
     : ADDON_KITS[0];
+
+  const dateOptions = useMemo(() => buildDynamicDates(), []);
 
   const [format, setFormat] = useState<BookingFormat>('meeting');
   const [dateIdx, setDateIdx] = useState(1);
@@ -67,16 +82,23 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
   const [paymentMethod, setPaymentMethod] = useState<BookingPaymentMethod>('tg_pay');
   const [editingApplicant, setEditingApplicant] = useState(false);
   const [phone, setPhone] = useState(profile.phone);
-  const [comment, setComment] = useState('Хотим приехать всей семьей с ребенком');
+  const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!pet || !nursery || !recommendedKit) return null;
 
-  const selectedDate = DATE_OPTIONS[dateIdx] ?? DATE_OPTIONS[1]!;
+  const selectedDate = dateOptions[dateIdx] ?? dateOptions[1]!;
   const deliveryFee = format === 'delivery' ? 2500 : 0;
-  const kitPrice = includeKit ? recommendedKit.price : 0;
+  const kitPrice = includeKit && pet.kind !== 'accessory' ? recommendedKit.price : 0;
   const dueNow = pet.depositAmount + deliveryFee;
   const remainder = Math.max(0, pet.price - pet.depositAmount + kitPrice);
+
+  const methodTitle =
+    paymentMethod === 'tg_pay'
+      ? 'Telegram Pay'
+      : paymentMethod === 'card'
+        ? `картой ${profile.verifiedCardMask.split(' ')[0]}`
+        : 'TON Wallet';
 
   const handleConfirm = () => {
     haptic.impact('medium');
@@ -99,15 +121,15 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         driveTimeMin: nursery.driveTimeMin,
         mapPreviewImage: nursery.mapPreviewImage,
         format,
-        dateLabel: `${selectedDate.top}, ${selectedDate.main}.`,
+        dateLabel: `${selectedDate.top}, ${selectedDate.main}`,
         timeSlot,
         applicantName: displayName,
         applicantHandle: displayUsername,
         applicantPhone: phone || profile.phone,
-        comment,
+        comment: comment.trim() || 'По стандартным условиям питомника',
         depositAmount: dueNow,
         deliveryFee,
-        addOnKitTitle: includeKit ? recommendedKit.title : undefined,
+        addOnKitTitle: kitPrice > 0 ? recommendedKit.title : undefined,
         addOnKitPrice: kitPrice,
         remainderAmount: remainder,
         paymentMethod,
@@ -134,9 +156,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
           <span>Назад</span>
         </button>
         <h1 className="text-[16px] font-bold text-lapki-ink">Бронирование встречи</h1>
-        <div className="w-8 h-8 rounded-full overflow-hidden bg-lapki-accent shrink-0">
-          <img src={profile.avatarUrl} alt={profile.name} className="w-full h-full object-cover" />
-        </div>
+        <Avatar src={displayAvatar} name={displayName} className="w-8 h-8" textClassName="text-[13px]" />
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-44 flex flex-col gap-5 no-scrollbar">
@@ -145,7 +165,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
           <div className="flex items-center gap-3">
             <div className="relative w-20 h-20 rounded-[18px] overflow-hidden bg-lapki-elevated shrink-0">
               <SmartImage src={pet.image} alt={pet.name} category={pet.category} className="w-full h-full" />
-              <span className="absolute bottom-1 inset-x-1 py-0.5 rounded-full bg-lapki-emerald text-white text-[10px] font-bold text-center">
+              <span className="absolute bottom-1 inset-x-1 py-0.5 rounded-full bg-lapki-emerald text-white text-[10px] font-bold text-center truncate px-1">
                 {pet.badge}
               </span>
             </div>
@@ -177,7 +197,9 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
               <Lock className="w-3.5 h-3.5" />
               Защита сделки через эскроу
             </span>
-            <span className="text-lapki-muted truncate">{pet.city}, {pet.district}</span>
+            <span className="text-lapki-muted truncate">
+              {pet.city}, {pet.district}
+            </span>
           </div>
         </section>
 
@@ -196,7 +218,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
                 badge: 'Бесплатно',
                 badgeTone: 'emerald',
                 subtitle: `${nursery.city}, ${nursery.metro} • Питомник`,
-                note: 'Знакомство с мамой и проверка чипа',
+                note: 'Осмотр, сверка документов и передача',
                 icon: Home,
                 iconTone: 'accent',
               },
@@ -206,7 +228,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
                 badge: '+ 2 500 ₽',
                 badgeTone: 'azure',
                 subtitle: 'Привезём до двери в переноске',
-                note: 'Климат-контроль и кинолог в пути',
+                note: 'Климат-контроль и куратор в пути',
                 icon: Truck,
                 iconTone: 'azure',
               },
@@ -216,7 +238,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
                 badge: 'Бесплатно',
                 badgeTone: 'emerald',
                 subtitle: 'Онлайн-показ по видеозвонку',
-                note: 'Покажем малыша, мать и оригиналы РКФ',
+                note: 'Покажем малыша и оригиналы документов',
                 icon: Video,
                 iconTone: 'accent',
               },
@@ -298,7 +320,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
           </div>
 
           <div className="grid grid-cols-4 gap-2">
-            {DATE_OPTIONS.map((d, idx) => {
+            {dateOptions.map((d, idx) => {
               const selected = dateIdx === idx;
               return (
                 <button
@@ -355,47 +377,49 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         </section>
 
         {/* Optional Add-on Starter Kit */}
-        <button
-          type="button"
-          onClick={() => {
-            haptic.selection();
-            setIncludeKit((v) => !v);
-          }}
-          className={cn(
-            'w-full text-left p-3 rounded-[22px] bg-lapki-card flex items-center justify-between gap-3 transition-all',
-            includeKit
-              ? 'ring-2 ring-lapki-accent shadow-glass-card'
-              : 'border border-black/[0.04] dark:border-white/[0.08] shadow-sm',
-          )}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-2xl overflow-hidden bg-lapki-elevated shrink-0">
-              <SmartImage src={recommendedKit.image} alt={recommendedKit.title} className="w-full h-full" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <PackagePlus className="w-3.5 h-3.5 text-lapki-accent shrink-0" />
-                <span className="text-[13.5px] font-bold text-lapki-ink truncate">
-                  {recommendedKit.title}
-                </span>
-              </div>
-              <div className="text-[11.5px] text-lapki-muted truncate">{recommendedKit.subtitle}</div>
-              <div className="text-[12px] font-bold text-lapki-accent price-numeral mt-0.5">
-                + {formatPrice(recommendedKit.price)} при передаче
-              </div>
-            </div>
-          </div>
-          <div
+        {pet.kind !== 'accessory' && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic.selection();
+              setIncludeKit((v) => !v);
+            }}
             className={cn(
-              'w-6 h-6 rounded-full flex items-center justify-center shrink-0',
+              'w-full text-left p-3 rounded-[22px] bg-lapki-card flex items-center justify-between gap-3 transition-all',
               includeKit
-                ? 'bg-lapki-accent text-white'
-                : 'border-2 border-lapki-subtle/40 bg-transparent',
+                ? 'ring-2 ring-lapki-accent shadow-glass-card'
+                : 'border border-black/[0.04] dark:border-white/[0.08] shadow-sm',
             )}
           >
-            {includeKit && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-          </div>
-        </button>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-12 h-12 rounded-2xl overflow-hidden bg-lapki-elevated shrink-0">
+                <SmartImage src={recommendedKit.image} alt={recommendedKit.title} className="w-full h-full" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <PackagePlus className="w-3.5 h-3.5 text-lapki-accent shrink-0" />
+                  <span className="text-[13.5px] font-bold text-lapki-ink truncate">
+                    {recommendedKit.title}
+                  </span>
+                </div>
+                <div className="text-[11.5px] text-lapki-muted truncate">{recommendedKit.subtitle}</div>
+                <div className="text-[12px] font-bold text-lapki-accent price-numeral mt-0.5">
+                  + {formatPrice(recommendedKit.price)} при передаче
+                </div>
+              </div>
+            </div>
+            <div
+              className={cn(
+                'w-6 h-6 rounded-full flex items-center justify-center shrink-0',
+                includeKit
+                  ? 'bg-lapki-accent text-white'
+                  : 'border-2 border-lapki-subtle/40 bg-transparent',
+              )}
+            >
+              {includeKit && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+            </div>
+          </button>
+        )}
 
         {/* Step 3: Applicant Details */}
         <section className="flex flex-col gap-2.5">
@@ -403,23 +427,21 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
             <h3 className="text-[17px] font-bold text-lapki-ink">Данные заявителя</h3>
             <span className="text-[12px] font-semibold text-lapki-emerald flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Из профиля Telegram
+              Из активного профиля
             </span>
           </div>
 
           <div className="rounded-[24px] bg-lapki-card p-3.5 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-lapki-azure text-white font-bold text-[15px] flex items-center justify-center shrink-0">
-                  {profile.name.charAt(0)}
-                </div>
+                <Avatar src={displayAvatar} name={displayName} className="w-10 h-10" textClassName="text-[15px]" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[14.5px] font-bold text-lapki-ink truncate">
-                      {profile.name}
+                      {displayName}
                     </span>
                     <span className="text-[12.5px] font-medium text-lapki-azure truncate">
-                      {profile.username}
+                      {displayUsername}
                     </span>
                   </div>
                   {editingApplicant ? (
@@ -448,7 +470,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
               type="text"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="Пожелания к встрече..."
+              placeholder="Пожелания к встрече или доставке..."
               className="w-full px-3.5 py-2.5 rounded-xl bg-lapki-elevated text-[13.5px] text-lapki-ink outline-none"
             />
           </div>
@@ -461,7 +483,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
             {(
               [
                 { id: 'tg_pay', label: 'Telegram Pay', sub: formatStars(dueNow), icon: Sparkles },
-                { id: 'card', label: profile.verifiedCardMask.split(' ')[0], sub: formatPrice(dueNow), icon: CreditCard },
+                { id: 'card', label: profile.verifiedCardMask.split(' ')[0] || 'Карта', sub: formatPrice(dueNow), icon: CreditCard },
                 { id: 'ton', label: 'TON Wallet', sub: formatTon(dueNow), icon: Gem },
               ] as const
             ).map((pm) => {
@@ -533,11 +555,11 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
             type="button"
             disabled={isSubmitting}
             onClick={handleConfirm}
-            className="w-full h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-75"
+            className="w-full h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[14.5px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-75"
           >
             <CreditCard className="w-4 h-4" />
             <span>
-              {isSubmitting ? 'Холдируем через Telegram Pay…' : 'Подтвердить через Telegram Pay'}
+              {isSubmitting ? `Холдируем (${methodTitle})…` : `Подтвердить (${methodTitle})`}
             </span>
           </button>
         </div>

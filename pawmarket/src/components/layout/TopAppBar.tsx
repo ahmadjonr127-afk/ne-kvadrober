@@ -1,6 +1,8 @@
-import { BadgeCheck, ChevronLeft, Moon, Sun } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, Moon, ShieldAlert, Sparkles, Sun } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import { useTelegram } from '../../hooks/useTelegram';
+import { useResolvedDarkTheme, useTelegram } from '../../hooks/useTelegram';
+import { SUPER_ADMIN_TG_ID } from '../../services/accountStorage';
+import Avatar from '../common/Avatar';
 
 interface TopAppBarProps {
   title: string;
@@ -20,14 +22,19 @@ export default function TopAppBar({
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const profile = useAppStore((s) => s.profile);
   const tgIdentity = useAppStore((s) => s.tgIdentity);
+  const activeTgId = useAppStore((s) => s.activeTgId);
+  const rtRoles = useAppStore((s) => s.rtRoles);
+  const setAdminPanelOpen = useAppStore((s) => s.setAdminPanelOpen);
+  const setModPanelOpen = useAppStore((s) => s.setModPanelOpen);
   const showToast = useAppStore((s) => s.showToast);
   const { isTelegramEnv, closeApp, haptic } = useTelegram();
+  const isDarkActive = useResolvedDarkTheme();
 
   const displayAvatar = tgIdentity?.avatarUrl || profile.avatarUrl;
   const displayName = tgIdentity?.name || profile.name;
 
-  const isDarkActive =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const isAdmin = activeTgId === SUPER_ADMIN_TG_ID || rtRoles[activeTgId] === 'admin';
+  const isMod = isAdmin || rtRoles[activeTgId] === 'moderator';
 
   const handleLeftClick = () => {
     haptic.selection();
@@ -71,6 +78,36 @@ export default function TopAppBar({
         </div>
 
         <div className="min-w-[68px] flex items-center justify-end gap-1.5">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.impact('light');
+                setAdminPanelOpen(true);
+              }}
+              aria-label="Панель Админа"
+              title="Панель Админа (ID 7746688563)"
+              className="w-8 h-8 rounded-full bg-red-500/12 text-red-500 flex items-center justify-center active:scale-95 transition-transform"
+            >
+              <ShieldAlert className="w-4 h-4" strokeWidth={2.2} />
+            </button>
+          )}
+
+          {isMod && (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.impact('light');
+                setModPanelOpen(true);
+              }}
+              aria-label="Панель Модератора"
+              title="Панель Модератора"
+              className="w-8 h-8 rounded-full bg-lapki-accentSoft text-lapki-accent flex items-center justify-center active:scale-95 transition-transform"
+            >
+              <Sparkles className="w-4 h-4" strokeWidth={2.2} />
+            </button>
+          )}
+
           {rightAction ?? (
             <button
               type="button"
@@ -80,15 +117,16 @@ export default function TopAppBar({
               }}
               aria-label={`Сменить тему (сейчас: ${themeMode})`}
               title={`Тема: ${themeMode === 'dark' ? 'Тёмная' : themeMode === 'light' ? 'Светлая' : 'Авто'}`}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-lapki-ink hover:bg-lapki-elevated active:scale-95 transition-all"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-lapki-ink hover:bg-lapki-elevated active:scale-95 transition-all"
             >
-              {isDarkActive || themeMode === 'dark' ? (
-                <Sun className="w-[18px] h-[18px] text-amber-400" strokeWidth={2} />
+              {isDarkActive ? (
+                <Sun className="w-[17px] h-[17px] text-amber-400" strokeWidth={2} />
               ) : (
-                <Moon className="w-[18px] h-[18px] text-lapki-muted" strokeWidth={2} />
+                <Moon className="w-[17px] h-[17px] text-lapki-muted" strokeWidth={2} />
               )}
             </button>
           )}
+
           <button
             type="button"
             onClick={() => {
@@ -96,23 +134,14 @@ export default function TopAppBar({
               setActiveTab('profile');
             }}
             aria-label="Открыть профиль"
-            className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-lapki-accent/30 bg-lapki-accent shrink-0 active:scale-95 transition-transform"
+            className="rounded-full ring-2 ring-lapki-accent/30 shrink-0 active:scale-95 transition-transform"
           >
-            {displayAvatar ? (
-              <img
-                src={displayAvatar}
-                alt={displayName}
-                className="w-full h-full object-cover"
-                decoding="async"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-            ) : (
-              <span className="w-full h-full flex items-center justify-center text-white text-[13px] font-bold">
-                {displayName.charAt(0).toUpperCase()}
-              </span>
-            )}
+            <Avatar
+              src={displayAvatar}
+              name={displayName}
+              className="w-8 h-8"
+              textClassName="text-[13px]"
+            />
           </button>
         </div>
       </div>

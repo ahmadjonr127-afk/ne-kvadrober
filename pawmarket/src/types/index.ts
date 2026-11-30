@@ -1,14 +1,29 @@
-export type MainTab = 'home' | 'catalog' | 'favorites' | 'profile';
+export type MainTab = 'home' | 'catalog' | 'cart' | 'favorites' | 'profile';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 
-export type PetCategory = 'all' | 'dogs' | 'cats' | 'birds' | 'rodents' | 'exotics';
+export type PetCategory =
+  | 'all'
+  | 'dogs'
+  | 'cats'
+  | 'birds'
+  | 'rodents'
+  | 'exotics'
+  | 'accessories';
 
-export type SearchCategoryGroup = 'dogs' | 'cats' | 'other';
+export type SearchCategoryGroup = 'all' | 'dogs' | 'cats' | 'other' | 'accessories';
 
 export type PetSize = 'small' | 'medium' | 'large';
 
 export type CoatLength = 'short' | 'medium' | 'long';
+
+export type ItemKind = 'pet' | 'accessory';
+
+export type ItemStatus = 'available' | 'reserved' | 'hidden';
+
+export type UserRole = 'user' | 'moderator' | 'admin';
+
+export type SortOption = 'ai_match' | 'price_asc' | 'price_desc' | 'rating' | 'newest';
 
 export interface Nursery {
   id: string;
@@ -28,6 +43,7 @@ export interface Nursery {
   specialization: string;
   description: string;
   mapPreviewImage: string;
+  telegramHandle?: string;
 }
 
 export interface PedigreeMember {
@@ -51,11 +67,15 @@ export interface PetItem {
   breed: string;
   category: Exclude<PetCategory, 'all'>;
   categoryLabel: string;
+  kind?: ItemKind;
+  collection?: 'the_boys' | 'standard';
+  status?: ItemStatus;
   ageLabel: string;
   ageMonths: number;
-  gender: 'boy' | 'girl';
+  gender: 'boy' | 'girl' | 'unisex';
   color: string;
   price: number;
+  oldPrice?: number;
   depositAmount: number;
   rating: number;
   reviewCount: number;
@@ -88,9 +108,19 @@ export interface PetItem {
   chipId: string;
   registrySystem: string;
   isFeatured?: boolean;
+  isNew?: boolean;
+  createdAt?: number;
   pedigreeFather: string;
   pedigreeTree: PedigreeMember[];
   recommendedKitId: string;
+}
+
+export interface CartItem {
+  petId: string;
+  quantity: number;
+  includeKit: boolean;
+  selected: boolean;
+  addedAt: string;
 }
 
 export type BookingFormat = 'meeting' | 'delivery' | 'video';
@@ -164,11 +194,12 @@ export interface UserProfile {
   city: string;
   district: string;
   avatarUrl: string;
+  storeName: string;
   gosuslugiVerified: boolean;
   gosuslugiDate: string;
   tgCloudPasswordActive: boolean;
   verifiedCardMask: string;
-  lookingFor: SearchCategoryGroup;
+  lookingFor: 'dogs' | 'cats' | 'other';
   experience: 'beginner' | 'medium' | 'experienced';
   housing: 'apartment' | 'house' | 'yard';
   hasKids: boolean;
@@ -176,10 +207,23 @@ export interface UserProfile {
   botNotifications: boolean;
 }
 
+export interface DeviceAccount {
+  accountId: string;
+  tgId: number;
+  name: string;
+  username: string;
+  avatarUrl: string;
+  city: string;
+  storeName: string;
+  isTelegramManaged?: boolean;
+}
+
 export interface SearchFilters {
   query: string;
   activeTag: string | null;
   categoryGroup: SearchCategoryGroup;
+  collection: 'all' | 'the_boys';
+  sortBy: SortOption;
   minPrice: number;
   maxPrice: number;
   onlyVetPassport: boolean;
@@ -193,4 +237,56 @@ export interface SearchFilters {
   coat: CoatLength | 'any';
   features: string[];
   nurseryId: string | null;
+}
+
+export interface CatalogOverride {
+  id: string;
+  price?: number;
+  oldPrice?: number | null;
+  depositAmount?: number;
+  status?: ItemStatus;
+  isFeatured?: boolean;
+  homeStatus?: string;
+  updatedAt: number;
+  updatedBy: number;
+}
+
+export interface RealtimeUserRecord {
+  tgId: number;
+  accountId: string;
+  name: string;
+  username: string;
+  avatarUrl: string;
+  city: string;
+  platform: string;
+  cartCount: number;
+  favoritesCount: number;
+  bookingsCount: number;
+  totalSpent: number;
+  online: boolean;
+  lastSeenAt: number;
+}
+
+export interface BanRecord {
+  tgId: number;
+  reason: string;
+  bannedBy: number;
+  active: boolean;
+  bannedAt: string;
+}
+
+export interface ActivityLogEntry {
+  id: string;
+  tgId: number;
+  userName: string;
+  username: string;
+  action: string;
+  detail: string;
+  tone: 'info' | 'success' | 'warning' | 'danger';
+  createdAt: number;
+}
+
+export interface SystemAnnouncement {
+  text: string;
+  active: boolean;
 }

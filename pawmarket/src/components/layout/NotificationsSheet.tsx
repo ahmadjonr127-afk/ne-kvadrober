@@ -1,5 +1,6 @@
 import { Bell, CalendarCheck2, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { useBackButton } from '../../hooks/useTelegram';
 
 interface NotificationsSheetProps {
   open: boolean;
@@ -11,6 +12,8 @@ export default function NotificationsSheet({ open, onClose }: NotificationsSheet
   const markAllNotificationsRead = useAppStore((s) => s.markAllNotificationsRead);
   const markNotificationRead = useAppStore((s) => s.markNotificationRead);
   const openPetDetail = useAppStore((s) => s.openPetDetail);
+
+  useBackButton(open, onClose);
 
   if (!open) return null;
 

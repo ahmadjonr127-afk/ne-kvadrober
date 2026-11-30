@@ -11,9 +11,11 @@ import {
   Star,
   Store,
 } from 'lucide-react';
+import { getNurseryById } from '../../data/nurseries';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import SmartImage from '../common/SmartImage';
+import Avatar from '../common/Avatar';
 import { formatPrice } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
@@ -21,10 +23,12 @@ export default function BookingConfirmedModal() {
   const confirmedBookingId = useAppStore((s) => s.confirmedBookingId);
   const closeConfirmedBooking = useAppStore((s) => s.closeConfirmedBooking);
   const bookings = useAppStore((s) => s.bookings);
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const toggleBookingCalendar = useAppStore((s) => s.toggleBookingCalendar);
   const openBreederChat = useAppStore((s) => s.openBreederChat);
   const showToast = useAppStore((s) => s.showToast);
   const profile = useAppStore((s) => s.profile);
+  const tgIdentity = useAppStore((s) => s.tgIdentity);
   const { haptic } = useTelegram();
 
   useBackButton(Boolean(confirmedBookingId), closeConfirmedBooking);
@@ -33,6 +37,11 @@ export default function BookingConfirmedModal() {
 
   const booking = bookings.find((b) => b.id === confirmedBookingId);
   if (!booking) return null;
+
+  const nursery = getNurseryById(booking.nurseryId);
+  const pet = catalogItems.find((p) => p.id === booking.petId);
+  const displayName = tgIdentity?.name || profile.name;
+  const displayAvatar = tgIdentity?.avatarUrl || profile.avatarUrl;
 
   const openRoute = () => {
     haptic.notification('success');
@@ -56,9 +65,7 @@ export default function BookingConfirmedModal() {
           <span className="text-[16px] font-bold text-lapki-ink">Лапки</span>
           <ShieldCheck className="w-4 h-4 text-lapki-emerald" />
         </div>
-        <div className="w-8 h-8 rounded-full overflow-hidden bg-lapki-accent shrink-0">
-          <img src={profile.avatarUrl} alt={profile.name} className="w-full h-full object-cover" />
-        </div>
+        <Avatar src={displayAvatar} name={displayName} className="w-8 h-8" textClassName="text-[13px]" />
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-10 flex flex-col gap-4 no-scrollbar">
@@ -72,7 +79,7 @@ export default function BookingConfirmedModal() {
             </div>
             <div className="absolute -bottom-1 -right-1 px-2 py-0.5 rounded-full bg-lapki-card shadow text-[10.5px] font-bold text-lapki-emerald flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-lapki-emerald animate-pulse" />
-              РКФ
+              Эскроу
             </div>
           </div>
 
@@ -104,7 +111,7 @@ export default function BookingConfirmedModal() {
 
           {/* Pet Strip */}
           <div className="p-3 rounded-[20px] bg-lapki-elevated flex items-center gap-3">
-            <div className="w-15 h-15 w-14 h-14 rounded-2xl overflow-hidden shrink-0">
+            <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0">
               <SmartImage src={booking.petImage} alt={booking.petName} className="w-full h-full" />
             </div>
             <div className="min-w-0 flex-1">
@@ -119,11 +126,13 @@ export default function BookingConfirmedModal() {
               </div>
               <div className="flex items-center gap-1.5 mt-1">
                 <span className="px-2 py-0.5 rounded bg-lapki-card text-[10.5px] font-semibold text-lapki-muted">
-                  Метрика РКФ
+                  {pet?.registrySystem || 'РКФ / WCF'}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-lapki-azureSoft text-lapki-azure text-[10.5px] font-semibold">
-                  Ветпаспорт
-                </span>
+                {pet?.hasVetPassport && (
+                  <span className="px-2 py-0.5 rounded bg-lapki-azureSoft text-lapki-azure text-[10.5px] font-semibold">
+                    Ветпаспорт
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -151,9 +160,9 @@ export default function BookingConfirmedModal() {
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="font-bold text-lapki-ink">{booking.breederName}</span>
                   <span className="text-lapki-muted">{booking.nurseryName}</span>
-                  <span className="px-1.5 py-0.2 rounded-full bg-lapki-elevated text-[11px] font-bold inline-flex items-center gap-0.5">
+                  <span className="px-1.5 py-0.5 rounded-full bg-lapki-elevated text-[11px] font-bold inline-flex items-center gap-0.5">
                     <Star className="w-3 h-3 fill-lapki-accent text-lapki-accent" />
-                    4.9
+                    {nursery.rating}
                   </span>
                 </div>
               </div>
@@ -221,7 +230,7 @@ export default function BookingConfirmedModal() {
           <button
             type="button"
             onClick={openRoute}
-            className="w-full h-13 py-3.5 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+            className="w-full h-[52px] py-3.5 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
           >
             <Navigation className="w-5 h-5" />
             <span>Построить маршрут</span>

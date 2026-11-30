@@ -12,7 +12,6 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { PETS } from '../../data/pets';
 import { getNurseryById } from '../../data/nurseries';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
@@ -23,6 +22,7 @@ import { cn } from '../../utils/cn';
 export default function CompareModal() {
   const open = useAppStore((s) => s.isCompareOpen);
   const setOpen = useAppStore((s) => s.setCompareOpen);
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const compareIds = useAppStore((s) => s.compareIds);
   const removeCompare = useAppStore((s) => s.removeCompare);
   const openBooking = useAppStore((s) => s.openBooking);
@@ -35,7 +35,7 @@ export default function CompareModal() {
 
   if (!open) return null;
 
-  const pets = PETS.filter((p) => compareIds.includes(p.id));
+  const pets = catalogItems.filter((p) => compareIds.includes(p.id));
   if (pets.length === 0) return null;
 
   const rows: { label: string; values: (string | React.ReactNode)[]; isSame: boolean }[] = [
@@ -78,7 +78,7 @@ export default function CompareModal() {
             p.gender === 'boy' ? 'text-lapki-azure' : 'text-lapki-accent',
           )}
         >
-          {p.gender === 'boy' ? 'Мальчик' : 'Девочка'}
+          {p.gender === 'boy' ? 'Мальчик' : p.gender === 'girl' ? 'Девочка' : 'Универсал'}
         </span>
       )),
       isSame: new Set(pets.map((p) => p.gender)).size === 1,
@@ -104,14 +104,20 @@ export default function CompareModal() {
       isSame: new Set(pets.map((p) => p.vaccinesInfo)).size === 1,
     },
     {
-      label: 'Чип',
+      label: 'Ветпаспорт',
       values: pets.map((p) => (
-        <span key={p.id} className="inline-flex items-center gap-1 font-semibold text-lapki-emerald">
+        <span
+          key={p.id}
+          className={cn(
+            'inline-flex items-center gap-1 font-semibold',
+            p.hasVetPassport ? 'text-lapki-emerald' : 'text-lapki-muted',
+          )}
+        >
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          Animal-ID
+          {p.hasVetPassport ? 'Есть' : 'Справка'}
         </span>
       )),
-      isSame: true,
+      isSame: new Set(pets.map((p) => p.hasVetPassport)).size === 1,
     },
     {
       label: 'Заводчик',
@@ -177,10 +183,10 @@ export default function CompareModal() {
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-36 flex flex-col gap-4 no-scrollbar">
         <div>
           <h1 className="text-[24px] font-bold tracking-tight text-lapki-ink">
-            Сравнение питомцев
+            Сравнение позиций
           </h1>
           <p className="text-[13px] text-lapki-muted mt-0.5">
-            {pluralizePets(pets.length)} с верифицированной метрикой
+            {pluralizePets(pets.length)} с проверкой
           </p>
         </div>
 
@@ -288,7 +294,7 @@ export default function CompareModal() {
           <div>
             <div className="text-[14px] font-bold text-lapki-ink">Совет эксперта Лапок</div>
             <p className="text-[12.5px] text-lapki-muted mt-0.5 leading-snug">
-              {leadPet.name} полностью прошёл плановый ветосмотр ({leadPet.vetCheckDate}) и готов к
+              {leadPet.name} полностью прошёл плановую проверку ({leadPet.vetCheckDate}) и готов к
               знакомству или бережной передаче уже на этой неделе.
             </p>
           </div>

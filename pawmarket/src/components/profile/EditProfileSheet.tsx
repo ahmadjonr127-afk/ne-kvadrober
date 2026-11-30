@@ -9,10 +9,12 @@ import {
   Save,
   Send,
   ShieldCheck,
+  Store,
   Trees,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
+import Avatar from '../common/Avatar';
 import { formatPhone } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
@@ -44,7 +46,7 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
   const handleSave = () => {
     haptic.notification('success');
     updateProfile(form);
-    showToast('Профиль и настройки ИИ-подбора сохранены', 'success');
+    showToast('Профиль и личная витрина сохранены', 'success');
     setOpen(false);
   };
 
@@ -73,18 +75,12 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
         {/* Avatar Section */}
         <div className="flex flex-col items-center text-center gap-2">
           <div className="relative w-24 h-24">
-            {(tgAvatarUrl || form.avatarUrl) ? (
-              <img
-                src={tgAvatarUrl || form.avatarUrl}
-                alt={tgName || form.name}
-                className="w-full h-full rounded-full object-cover ring-2 ring-lapki-accent/25"
-                onError={(e) => { e.currentTarget.style.display = 'none'; }}
-              />
-            ) : (
-              <div className="w-full h-full rounded-full bg-lapki-accent flex items-center justify-center text-white text-[32px] font-bold ring-2 ring-lapki-accent/25">
-                {(tgName || form.name).charAt(0).toUpperCase()}
-              </div>
-            )}
+            <Avatar
+              src={tgAvatarUrl || form.avatarUrl}
+              name={tgName || form.name}
+              className="w-24 h-24 ring-2 ring-lapki-accent/25"
+              textClassName="text-[32px]"
+            />
             <button
               type="button"
               onClick={() => {
@@ -97,9 +93,11 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
               <Camera className="w-4 h-4" />
             </button>
           </div>
-          <span className="text-[14px] font-semibold text-lapki-accent mt-1">Изменить фото</span>
+          <span className="text-[14px] font-semibold text-lapki-accent mt-1">
+            {form.storeName}
+          </span>
           <p className="text-[12px] text-lapki-muted max-w-[260px] leading-snug">
-            Нажмите на камеру для синхронизации профиля с Telegram
+            Все настройки и корзина привязаны только к этому аккаунту
           </p>
         </div>
 
@@ -107,7 +105,7 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-1">
             <span className="text-[11.5px] font-bold uppercase tracking-wider text-lapki-muted">
-              Личные данные
+              Личные данные и магазин
             </span>
             <span className="text-[11.5px] font-bold text-lapki-emerald flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -116,6 +114,21 @@ function EditProfileInner({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="rounded-[24px] bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] overflow-hidden divide-y divide-black/[0.05] dark:divide-white/[0.08]">
+            <label className="px-4 py-3 flex items-center gap-3">
+              <Store className="w-5 h-5 text-lapki-accent shrink-0" />
+              <div className="flex-1 min-w-0">
+                <span className="text-[11px] font-medium text-lapki-muted">
+                  Название моей витрины / магазина
+                </span>
+                <input
+                  type="text"
+                  value={form.storeName}
+                  onChange={(e) => setForm({ ...form, storeName: e.target.value })}
+                  className="w-full bg-transparent text-[15px] font-semibold text-lapki-ink outline-none mt-0.5"
+                />
+              </div>
+            </label>
+
             <label className="block px-4 py-3">
               <span className="text-[11px] font-medium text-lapki-muted">Имя и фамилия</span>
               <input

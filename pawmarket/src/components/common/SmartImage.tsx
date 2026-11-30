@@ -35,6 +35,9 @@ export default function SmartImage({
 
   return (
     <div className={cn('relative overflow-hidden bg-lapki-elevated', className)}>
+      {!loaded && !error && (
+        <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-lapki-elevated via-lapki-soft to-lapki-elevated" />
+      )}
       <img
         src={error ? fallback : src}
         alt={alt}
