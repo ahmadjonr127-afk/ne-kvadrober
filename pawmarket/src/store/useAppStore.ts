@@ -13,6 +13,8 @@ import type {
   MainTab,
   PetCategory,
   PetItem,
+  RealtimeOrderItem,
+  RealtimeOrderRecord,
   RealtimeUserRecord,
   SearchFilters,
   SystemAnnouncement,
@@ -44,6 +46,7 @@ import {
   dispatchModAction,
   fetchInitialRealtimeState,
   loadLocalSharedState,
+  publishOrderNotification,
   publishPresence,
   subscribeRealtimeUpdates,
   type SharedRealtimeState,
@@ -242,6 +245,9 @@ interface AppState {
 
   isAdminPanelOpen: boolean;
   setAdminPanelOpen: (open: boolean) => void;
+  adminPanelTab: 'orders' | 'users' | 'catalog' | 'logs' | 'settings';
+  setAdminPanelTab: (tab: AppState['adminPanelTab']) => void;
+  markAdminOrdersRead: () => void;
 
   isModPanelOpen: boolean;
   setModPanelOpen: (open: boolean) => void;
@@ -323,6 +329,7 @@ interface AppState {
   rtBans: Record<number, BanRecord>;
   rtRoles: Record<number, UserRole>;
   rtLogs: ActivityLogEntry[];
+  rtOrders: RealtimeOrderRecord[];
   rtAnnouncement: SystemAnnouncement;
   initRealtime: () => () => void;
   heartbeatPresence: (logAction?: {
@@ -369,8 +376,85 @@ function persistCurrentAccount(get: () => AppState) {
   saveAccountData(s.activeAccountId, extractPersistedSlice(s));
 }
 
+function loadAdminAlertedIds(adminTgId: number): string[] {
+  try {
+    const raw = localStorage.getItem(`lapki-admin-alerted-orders-v1:${adminTgId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map(String);
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function saveAdminAlertedIds(adminTgId: number, ids: string[]) {
+  try {
+    localStorage.setItem(
+      `lapki-admin-alerted-orders-v1:${adminTgId}`,
+      JSON.stringify(ids.slice(0, 120)),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function syncAdminOrderAlerts(
+  get: () => AppState,
+  set: (partial: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => void,
+) {
+  const s = get();
+  const isAdmin = s.activeTgId === SUPER_ADMIN_TG_ID || s.rtRoles[s.activeTgId] === 'admin';
+  if (!isAdmin || s.rtOrders.length === 0) return;
+
+  const alerted = new Set(loadAdminAlertedIds(s.activeTgId));
+  const incoming = s.rtOrders.filter(
+    (order) => order.buyerTgId !== s.activeTgId && !alerted.has(order.id),
+  );
+  if (incoming.length === 0) return;
+
+  const existingNotifIds = new Set(s.notifications.map((n) => n.id));
+  const newNotifs: AppNotification[] = [];
+
+  for (const order of incoming) {
+    alerted.add(order.id);
+    const notifId = `admin-order-${order.id}`;
+    if (existingNotifIds.has(notifId)) continue;
+    const itemsSummary = order.items
+      .map((i) => `${i.petName}${i.quantity > 1 ? ` × ${i.quantity}` : ''}`)
+      .join(', ');
+    const commentText = order.comment ? ` • 💬 Комментарий: «${order.comment}»` : '';
+    newNotifs.push({
+      id: notifId,
+      title: `🛍 Заказ #${order.id} от ${order.buyerName}`,
+      body: `${itemsSummary} • ${Math.round(order.depositTotal).toLocaleString('ru-RU')} ₽ (${order.buyerPhone})${commentText}`,
+      time: 'Только что',
+      type: 'admin_order',
+      read: false,
+      orderId: order.id,
+      petId: order.items[0]?.petId,
+    });
+  }
+
+  saveAdminAlertedIds(s.activeTgId, Array.from(alerted));
+
+  if (newNotifs.length > 0) {
+    set((state) => ({
+      notifications: [...newNotifs, ...state.notifications],
+    }));
+    persistCurrentAccount(get);
+    const newest = incoming[0]!;
+    get().showToast(
+      `🛍 Новый заказ #${newest.id} (${newest.buyerName})${newest.comment ? `: «${newest.comment}»` : ''}`,
+      'info',
+    );
+  }
+}
+
 function applySharedRealtimeState(
-  set: (partial: Partial<AppState>) => void,
+  set: (partial: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => void,
+  get: () => AppState,
   shared: SharedRealtimeState,
 ) {
   set({
@@ -380,9 +464,11 @@ function applySharedRealtimeState(
     rtBans: shared.bans,
     rtRoles: shared.roles,
     rtLogs: shared.logs,
+    rtOrders: shared.orders ?? [],
     rtAnnouncement: shared.announcement,
     catalogItems: mergeCatalog(shared.overrides, shared.customItems),
   });
+  syncAdminOrderAlerts(get, set);
 }
 
 export const useAppStore = create<AppState>()((set, get) => ({
@@ -419,6 +505,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     });
 
     get().showToast(`Переключено на «${loaded.profile.storeName}»`, 'info');
+    syncAdminOrderAlerts(get, set);
     void get().heartbeatPresence({
       action: 'Смена аккаунта на устройстве',
       detail: `${loaded.profile.name} (${loaded.profile.city})`,
@@ -525,6 +612,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       isAccountSwitcherOpen: false,
     });
     get().showToast('Включён локальный профиль ID 7746688563', 'success');
+    syncAdminOrderAlerts(get, set);
     void get().heartbeatPresence({
       action: 'Вход владельца',
       detail: `ID ${SUPER_ADMIN_TG_ID}`,
@@ -580,6 +668,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       persistCurrentAccount(get);
     }
 
+    syncAdminOrderAlerts(get, set);
     void get().heartbeatPresence({
       action: 'Вход в Mini App',
       detail: `${acc.name} (${getPlatformName()})`,
@@ -651,6 +740,16 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   isAdminPanelOpen: false,
   setAdminPanelOpen: (isAdminPanelOpen) => set({ isAdminPanelOpen }),
+  adminPanelTab: 'users',
+  setAdminPanelTab: (adminPanelTab) => set({ adminPanelTab }),
+  markAdminOrdersRead: () => {
+    set((state) => ({
+      notifications: state.notifications.map((n) =>
+        n.type === 'admin_order' ? { ...n, read: true } : n,
+      ),
+    }));
+    persistCurrentAccount(get);
+  },
 
   isModPanelOpen: false,
   setModPanelOpen: (isModPanelOpen) => set({ isModPanelOpen }),
@@ -849,7 +948,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
     const newBookings: BookingRecord[] = [];
     const newNotifs: AppNotification[] = [];
+    const orderItems: RealtimeOrderItem[] = [];
     let firstId: string | null = null;
+    let totalDeposit = 0;
+    let totalOrderSum = 0;
+    let totalDelivery = 0;
 
     selectedItems.forEach((ci, idx) => {
       const pet = state.catalogItems.find((p) => p.id === ci.petId);
@@ -863,6 +966,22 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const remainder = Math.max(0, itemTotal - pet.depositAmount * ci.quantity);
       const bookingId = `LK-${Math.floor(1000 + Math.random() * 8999)}`;
       if (!firstId) firstId = bookingId;
+
+      totalDeposit += itemDeposit;
+      totalOrderSum += itemTotal;
+      totalDelivery += deliveryFee;
+
+      orderItems.push({
+        petId: pet.id,
+        petName: pet.name,
+        petBreed: pet.breed,
+        petImage: pet.image,
+        quantity: ci.quantity,
+        price: pet.price,
+        depositAmount: pet.depositAmount,
+        addOnKitTitle: kitPrice > 0 ? kit.title : undefined,
+        addOnKitPrice: kitPrice,
+      });
 
       newBookings.push({
         id: bookingId,
@@ -908,7 +1027,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       });
     });
 
-    if (newBookings.length === 0) return null;
+    if (newBookings.length === 0 || !firstId) return null;
 
     set((s) => ({
       bookings: [...newBookings, ...s.bookings],
@@ -918,10 +1037,33 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }));
     persistCurrentAccount(get);
 
+    const orderRecord: RealtimeOrderRecord = {
+      id: firstId,
+      buyerTgId: state.activeTgId,
+      buyerName: state.tgIdentity?.name || state.profile.name,
+      buyerUsername: state.tgIdentity?.username || state.profile.username,
+      buyerPhone: phone || state.profile.phone,
+      city: state.selectedCity,
+      items: orderItems,
+      format,
+      dateLabel,
+      timeSlot,
+      paymentMethod,
+      depositTotal: totalDeposit,
+      deliveryFee: totalDelivery,
+      orderTotal: totalOrderSum + totalDelivery,
+      comment: comment.trim(),
+      createdAt: Date.now(),
+    };
+
+    void publishOrderNotification(orderRecord).then((next) =>
+      applySharedRealtimeState(set, get, next),
+    );
+
     get().showToast(`Оформлено позиций: ${newBookings.length} через эскроу`, 'success');
     void get().heartbeatPresence({
       action: 'Оформление корзины',
-      detail: `${newBookings.length} поз. на эскроу (${paymentMethod})`,
+      detail: `${newBookings.length} поз. на эскроу (${paymentMethod})${comment.trim() ? ` • «${comment.trim()}»` : ''}`,
       tone: 'success',
     });
     return firstId;
@@ -929,6 +1071,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   bookings: initialAccountBundle.data.bookings,
   createBooking: (booking) => {
+    const s = get();
     set((state) => ({
       bookings: [booking, ...state.bookings],
       notifications: [
@@ -945,9 +1088,47 @@ export const useAppStore = create<AppState>()((set, get) => ({
       ],
     }));
     persistCurrentAccount(get);
+
+    const cleanComment =
+      booking.comment === 'По стандартным условиям питомника' ? '' : (booking.comment || '').trim();
+    const orderRecord: RealtimeOrderRecord = {
+      id: booking.id,
+      buyerTgId: s.activeTgId,
+      buyerName: booking.applicantName,
+      buyerUsername: booking.applicantHandle,
+      buyerPhone: booking.applicantPhone,
+      city: booking.city,
+      items: [
+        {
+          petId: booking.petId,
+          petName: booking.petName,
+          petBreed: booking.petBreed,
+          petImage: booking.petImage,
+          quantity: 1,
+          price: booking.depositAmount - booking.deliveryFee + booking.remainderAmount - booking.addOnKitPrice,
+          depositAmount: booking.depositAmount - booking.deliveryFee,
+          addOnKitTitle: booking.addOnKitTitle,
+          addOnKitPrice: booking.addOnKitPrice,
+        },
+      ],
+      format: booking.format,
+      dateLabel: booking.dateLabel,
+      timeSlot: booking.timeSlot,
+      paymentMethod: booking.paymentMethod,
+      depositTotal: booking.depositAmount,
+      deliveryFee: booking.deliveryFee,
+      orderTotal: booking.depositAmount + booking.remainderAmount,
+      comment: cleanComment,
+      createdAt: Date.now(),
+    };
+
+    void publishOrderNotification(orderRecord).then((next) =>
+      applySharedRealtimeState(set, get, next),
+    );
+
     void get().heartbeatPresence({
       action: 'Новая бронь',
-      detail: `${booking.petName} — задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽`,
+      detail: `${booking.petName} — задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽${cleanComment ? ` • «${cleanComment}»` : ''}`,
       tone: 'success',
     });
   },
@@ -1024,11 +1205,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       deviceAccounts: state.deviceAccounts.map((a) =>
         a.accountId === state.activeAccountId
           ? {
-              ...a,
-              name: patch.name ?? a.name,
-              city: patch.city ?? a.city,
-              storeName: patch.storeName ?? a.storeName,
-            }
+            ...a,
+            name: patch.name ?? a.name,
+            city: patch.city ?? a.city,
+            storeName: patch.storeName ?? a.storeName,
+          }
           : a,
       ),
     }));
@@ -1047,18 +1228,20 @@ export const useAppStore = create<AppState>()((set, get) => ({
   rtBans: initialRealtime.bans,
   rtRoles: initialRealtime.roles,
   rtLogs: initialRealtime.logs,
+  rtOrders: initialRealtime.orders ?? [],
   rtAnnouncement: initialRealtime.announcement,
 
   initRealtime: () => {
     let active = true;
+    syncAdminOrderAlerts(get, set);
     fetchInitialRealtimeState()
       .then((shared) => {
-        if (active) applySharedRealtimeState(set, shared);
+        if (active) applySharedRealtimeState(set, get, shared);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const unsub = subscribeRealtimeUpdates((shared) => {
-      if (active) applySharedRealtimeState(set, shared);
+      if (active) applySharedRealtimeState(set, get, shared);
     });
 
     void get().heartbeatPresence();
@@ -1097,7 +1280,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
     const nextShared = await publishPresence(record, logAction);
     if (nextShared) {
-      applySharedRealtimeState(set, nextShared);
+      applySharedRealtimeState(set, get, nextShared);
     }
   },
 
@@ -1108,7 +1291,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'ban', targetTgId, reason },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast(`Пользователь ID ${targetTgId} заблокирован`, 'warning');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка блокировки', 'warning');
@@ -1122,7 +1305,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'unban', targetTgId },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast(`Пользователь ID ${targetTgId} разблокирован`, 'success');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка разблокировки', 'warning');
@@ -1136,7 +1319,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'set_role', targetTgId, role },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast(
         role === 'moderator'
           ? `ID ${targetTgId} назначен модератором`
@@ -1155,7 +1338,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'set_announcement', text, active, tone },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast(active ? 'Объявление опубликовано на витрине' : 'Объявление скрыто', 'info');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка обновления баннера', 'warning');
@@ -1169,7 +1352,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'clear_logs' },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast('Локальная лента событий очищена', 'info');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Не удалось очистить логи', 'warning');
@@ -1183,7 +1366,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'update_override', ...patch },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast('Изменения применены в реальном времени', 'success');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка обновления товара', 'warning');
@@ -1197,7 +1380,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'upsert_custom_item', item },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast(`Товар «${item.name}» сохранён в каталоге`, 'success');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка сохранения товара', 'warning');
@@ -1211,7 +1394,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'delete_custom_item', id },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast('Товар удалён из каталога', 'info');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка удаления товара', 'warning');
@@ -1225,7 +1408,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
         { action: 'reset_override', id },
       );
-      applySharedRealtimeState(set, next);
+      applySharedRealtimeState(set, get, next);
       get().showToast('Правки карточки сброшены к оригиналу', 'info');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка сброса правок', 'warning');

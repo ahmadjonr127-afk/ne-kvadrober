@@ -1,10 +1,11 @@
 import { isSupabaseConfigured, supabase } from './supabaseClient';
-import { SUPER_ADMIN_TG_ID } from './accountStorage';
+import { isLocalhostEnv, SUPER_ADMIN_TG_ID } from './accountStorage';
 import type {
   ActivityLogEntry,
   BanRecord,
   CatalogOverride,
   PetItem,
+  RealtimeOrderRecord,
   RealtimeUserRecord,
   SystemAnnouncement,
   UserRole,
@@ -20,6 +21,7 @@ export interface SharedRealtimeState {
   bans: Record<number, BanRecord>;
   roles: Record<number, UserRole>;
   logs: ActivityLogEntry[];
+  orders: RealtimeOrderRecord[];
   announcement: SystemAnnouncement;
 }
 
@@ -30,6 +32,7 @@ const DEFAULT_SHARED_STATE: SharedRealtimeState = {
   bans: {},
   roles: { [SUPER_ADMIN_TG_ID]: 'admin' },
   logs: [],
+  orders: [],
   announcement: { text: '', active: false },
 };
 
@@ -52,6 +55,7 @@ export function loadLocalSharedState(): SharedRealtimeState {
         ...parsed,
         roles: { [SUPER_ADMIN_TG_ID]: 'admin', ...(parsed.roles || {}) },
         logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+        orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       };
     }
   } catch {
@@ -89,7 +93,7 @@ export async function fetchInitialRealtimeState(): Promise<SharedRealtimeState> 
       supabase.from('user_bans').select('*'),
       supabase.from('user_roles').select('*'),
       supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(80),
-      supabase.from('system_settings').select('*').eq('key', 'announcement').maybeSingle(),
+      supabase.from('system_settings').select('*').in('key', ['announcement', 'recent_orders']),
     ]);
 
     const overrides: Record<string, CatalogOverride> = {};
@@ -175,7 +179,11 @@ export async function fetchInitialRealtimeState(): Promise<SharedRealtimeState> 
       createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
     }));
 
-    const announcementVal = settingsRes.data?.value as SystemAnnouncement | undefined;
+    const settingsRows = (settingsRes.data || []) as Array<{ key: string; value: unknown }>;
+    const announcementRow = settingsRows.find((r) => r.key === 'announcement');
+    const ordersRow = settingsRows.find((r) => r.key === 'recent_orders');
+    const announcementVal = announcementRow?.value as SystemAnnouncement | undefined;
+    const ordersVal = (ordersRow?.value as { orders?: RealtimeOrderRecord[] } | undefined)?.orders;
 
     return {
       overrides,
@@ -184,6 +192,7 @@ export async function fetchInitialRealtimeState(): Promise<SharedRealtimeState> 
       bans,
       roles,
       logs,
+      orders: Array.isArray(ordersVal) ? ordersVal : [],
       announcement: announcementVal ?? { text: '', active: false },
     };
   } catch {
@@ -217,7 +226,7 @@ export function subscribeRealtimeUpdates(
   const triggerRefresh = () => {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-      fetchInitialRealtimeState().then(onUpdate).catch(() => {});
+      fetchInitialRealtimeState().then(onUpdate).catch(() => { });
     }, 120);
   };
 
@@ -260,18 +269,18 @@ export async function publishPresence(
   const cur = loadLocalSharedState();
   const nextLogs = logAction
     ? [
-        {
-          id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          tgId: user.tgId,
-          userName: user.name,
-          username: user.username,
-          action: logAction.action,
-          detail: logAction.detail,
-          tone: logAction.tone ?? 'info',
-          createdAt: Date.now(),
-        },
-        ...cur.logs,
-      ].slice(0, 80)
+      {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        tgId: user.tgId,
+        userName: user.name,
+        username: user.username,
+        action: logAction.action,
+        detail: logAction.detail,
+        tone: logAction.tone ?? 'info',
+        createdAt: Date.now(),
+      },
+      ...cur.logs,
+    ].slice(0, 80)
     : cur.logs;
 
   const next: SharedRealtimeState = {
@@ -286,6 +295,55 @@ export async function publishPresence(
   return next;
 }
 
+export async function publishOrderNotification(
+  order: RealtimeOrderRecord,
+): Promise<SharedRealtimeState> {
+  if (isSupabaseConfigured || (!isLocalhostEnv() && typeof window !== 'undefined')) {
+    try {
+      await fetch('/api/order-notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Telegram-Init-Data': getTgInitData(),
+        },
+        body: JSON.stringify(order),
+      });
+    } catch {
+      // fallback to local broadcast below
+    }
+  }
+
+  const cur = loadLocalSharedState();
+  const itemsShort = order.items
+    .map((it) => `${it.petName}${it.quantity > 1 ? ` × ${it.quantity}` : ''}`)
+    .join(', ');
+  const commentSuffix = order.comment ? ` • Комментарий: «${order.comment}»` : '';
+
+  const nextLogs: ActivityLogEntry[] = [
+    {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      tgId: order.buyerTgId,
+      userName: order.buyerName,
+      username: order.buyerUsername,
+      action: `Новый заказ #${order.id}`,
+      detail: `${itemsShort} — ${Math.round(order.depositTotal).toLocaleString('ru-RU')} ₽${commentSuffix}`,
+      tone: 'success' as const,
+      createdAt: Date.now(),
+    },
+    ...cur.logs,
+  ].slice(0, 80);
+
+  const nextOrders = [order, ...cur.orders.filter((o) => o.id !== order.id)].slice(0, 60);
+
+  const next: SharedRealtimeState = {
+    ...cur,
+    orders: nextOrders,
+    logs: nextLogs,
+  };
+  saveAndBroadcastLocal(next);
+  return next;
+}
+
 export async function dispatchAdminAction(
   actor: { tgId: number; name: string; username: string },
   payload:
@@ -293,11 +351,11 @@ export async function dispatchAdminAction(
     | { action: 'unban'; targetTgId: number }
     | { action: 'set_role'; targetTgId: number; role: 'user' | 'moderator' }
     | {
-        action: 'set_announcement';
-        text: string;
-        active: boolean;
-        tone?: 'accent' | 'emerald' | 'dark' | 'danger';
-      }
+      action: 'set_announcement';
+      text: string;
+      active: boolean;
+      tone?: 'accent' | 'emerald' | 'dark' | 'danger';
+    }
     | { action: 'clear_logs' },
 ): Promise<SharedRealtimeState> {
   if (isSupabaseConfigured && getTgInitData() && payload.action !== 'clear_logs') {
@@ -389,15 +447,15 @@ export async function dispatchModAction(
   actor: { tgId: number; name: string; username: string },
   payload:
     | {
-        action: 'update_override';
-        id: string;
-        price?: number;
-        oldPrice?: number | null;
-        depositAmount?: number;
-        status?: 'available' | 'reserved' | 'hidden';
-        isFeatured?: boolean;
-        homeStatus?: string;
-      }
+      action: 'update_override';
+      id: string;
+      price?: number;
+      oldPrice?: number | null;
+      depositAmount?: number;
+      status?: 'available' | 'reserved' | 'hidden';
+      isFeatured?: boolean;
+      homeStatus?: string;
+    }
     | { action: 'upsert_custom_item'; item: PetItem }
     | { action: 'delete_custom_item'; id: string }
     | { action: 'reset_override'; id: string },
@@ -465,14 +523,14 @@ export async function dispatchModAction(
     next.customItems = next.customItems.map((item) =>
       item.id === payload.id
         ? {
-            ...item,
-            ...(payload.price !== undefined ? { price: payload.price } : {}),
-            ...(payload.oldPrice !== undefined ? { oldPrice: payload.oldPrice ?? undefined } : {}),
-            ...(payload.depositAmount !== undefined ? { depositAmount: payload.depositAmount } : {}),
-            ...(payload.status !== undefined ? { status: payload.status } : {}),
-            ...(payload.isFeatured !== undefined ? { isFeatured: payload.isFeatured } : {}),
-            ...(payload.homeStatus !== undefined ? { homeStatus: payload.homeStatus } : {}),
-          }
+          ...item,
+          ...(payload.price !== undefined ? { price: payload.price } : {}),
+          ...(payload.oldPrice !== undefined ? { oldPrice: payload.oldPrice ?? undefined } : {}),
+          ...(payload.depositAmount !== undefined ? { depositAmount: payload.depositAmount } : {}),
+          ...(payload.status !== undefined ? { status: payload.status } : {}),
+          ...(payload.isFeatured !== undefined ? { isFeatured: payload.isFeatured } : {}),
+          ...(payload.homeStatus !== undefined ? { homeStatus: payload.homeStatus } : {}),
+        }
         : item,
     );
 

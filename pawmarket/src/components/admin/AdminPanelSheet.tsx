@@ -5,14 +5,18 @@ import {
   Ban,
   BarChart3,
   CheckCircle2,
+  Clock,
   Copy,
   Megaphone,
+  MessageSquare,
   Package,
+  Phone,
   Radio,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Trash2,
   UserCog,
@@ -25,6 +29,7 @@ import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import { SUPER_ADMIN_TG_ID } from '../../services/accountStorage';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import Avatar from '../common/Avatar';
+import SmartImage from '../common/SmartImage';
 import CatalogModerationView from './CatalogModerationView';
 import { formatPrice, formatRelativeTime } from '../../utils/format';
 import type { ActivityLogEntry, SystemAnnouncement } from '../../types';
@@ -81,12 +86,17 @@ export default function AdminPanelSheet() {
 
 function AdminPanelInner() {
   const setOpen = useAppStore((s) => s.setAdminPanelOpen);
+  const tab = useAppStore((s) => s.adminPanelTab);
+  const setTab = useAppStore((s) => s.setAdminPanelTab);
+  const markAdminOrdersRead = useAppStore((s) => s.markAdminOrdersRead);
+  const notifications = useAppStore((s) => s.notifications);
   const activeTgId = useAppStore((s) => s.activeTgId);
   const catalogItems = useAppStore((s) => s.catalogItems);
   const rtUsers = useAppStore((s) => s.rtUsers);
   const rtBans = useAppStore((s) => s.rtBans);
   const rtRoles = useAppStore((s) => s.rtRoles);
   const rtLogs = useAppStore((s) => s.rtLogs);
+  const rtOrders = useAppStore((s) => s.rtOrders);
   const rtAnnouncement = useAppStore((s) => s.rtAnnouncement);
   const adminBanUser = useAppStore((s) => s.adminBanUser);
   const adminUnbanUser = useAppStore((s) => s.adminUnbanUser);
@@ -97,9 +107,9 @@ function AdminPanelInner() {
   const showToast = useAppStore((s) => s.showToast);
   const { haptic, isTelegramEnv } = useTelegram();
 
-  const [tab, setTab] = useState<'users' | 'catalog' | 'logs' | 'settings'>('users');
   const [userFilter, setUserFilter] = useState<'all' | 'online' | 'mods' | 'banned'>('all');
   const [search, setSearch] = useState('');
+  const [orderSearch, setOrderSearch] = useState('');
   const [banTargetId, setBanTargetId] = useState<number | null>(null);
   const [banReason, setBanReason] = useState('Нарушение правил площадки');
   const [manualId, setManualId] = useState('');
@@ -205,6 +215,27 @@ function AdminPanelInner() {
       .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
   }, [mergedUsers, search, userFilter, now, rtBans, rtRoles]);
 
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return rtOrders.filter((o) => {
+      if (!q) return true;
+      const itemsText = o.items.map((i) => `${i.petName} ${i.petBreed}`).join(' ');
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.buyerName.toLowerCase().includes(q) ||
+        o.buyerUsername.toLowerCase().includes(q) ||
+        o.buyerPhone.toLowerCase().includes(q) ||
+        o.comment.toLowerCase().includes(q) ||
+        itemsText.toLowerCase().includes(q) ||
+        String(o.buyerTgId).includes(q)
+      );
+    });
+  }, [rtOrders, orderSearch]);
+
+  const unreadOrdersCount = notifications.filter(
+    (n) => n.type === 'admin_order' && !n.read,
+  ).length;
+
   const filteredLogs = useMemo(() => {
     const q = logSearch.trim().toLowerCase();
     return rtLogs.filter((l) => {
@@ -236,7 +267,6 @@ function AdminPanelInner() {
 
   const allSessionUsers = Object.values(rtUsers);
   const onlineCount = allSessionUsers.filter((u) => now - u.lastSeenAt < 65000).length;
-  const totalCartItems = allSessionUsers.reduce((sum, u) => sum + (u.cartCount || 0), 0);
   const bannedCount = Object.values(rtBans).filter((b) => b.active).length;
 
   const isLiveCloud = isSupabaseConfigured && isTelegramEnv;
@@ -371,13 +401,16 @@ function AdminPanelInner() {
 
           <button
             type="button"
-            onClick={() => setTab('catalog')}
+            onClick={() => {
+              setTab('orders');
+              markAdminOrdersRead();
+            }}
             className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08] active:scale-95 transition-transform"
           >
             <div className="text-[17px] font-extrabold text-lapki-accent price-numeral">
-              {totalCartItems}
+              {rtOrders.length}
             </div>
-            <div className="text-[10.5px] text-lapki-muted font-medium">В корз.</div>
+            <div className="text-[10.5px] text-lapki-muted font-medium">Заказов</div>
           </button>
 
           <button
@@ -395,14 +428,15 @@ function AdminPanelInner() {
           </button>
         </div>
 
-        {/* 4 Section Tabs */}
-        <div className="p-1 rounded-full bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] grid grid-cols-4 gap-1">
+        {/* 5 Section Tabs */}
+        <div className="p-1 rounded-full bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex gap-1 overflow-x-auto no-scrollbar">
           {(
             [
-              { id: 'users', label: 'Юзеры', icon: Users },
-              { id: 'catalog', label: 'Товары', icon: Package },
-              { id: 'logs', label: 'Логи', icon: Activity },
-              { id: 'settings', label: 'Витрина', icon: Megaphone },
+              { id: 'orders', label: 'Заказы', icon: ShoppingBag, badge: unreadOrdersCount },
+              { id: 'users', label: 'Юзеры', icon: Users, badge: 0 },
+              { id: 'catalog', label: 'Товары', icon: Package, badge: 0 },
+              { id: 'logs', label: 'Логи', icon: Activity, badge: 0 },
+              { id: 'settings', label: 'Витрина', icon: Megaphone, badge: 0 },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -414,18 +448,204 @@ function AdminPanelInner() {
                 onClick={() => {
                   haptic.selection();
                   setTab(t.id);
+                  if (t.id === 'orders') markAdminOrdersRead();
                 }}
                 className={cn(
-                  'py-2 rounded-full text-[11.5px] font-bold flex items-center justify-center gap-1 transition-all',
+                  'relative shrink-0 flex-1 min-w-[74px] py-2 px-2 rounded-full text-[11.5px] font-bold flex items-center justify-center gap-1 transition-all',
                   active ? 'bg-lapki-accent text-white shadow-sm' : 'text-lapki-muted',
                 )}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{t.label}</span>
+                {t.badge > 0 && (
+                  <span
+                    className={cn(
+                      'px-1.5 py-0.2 rounded-full text-[9.5px] font-extrabold price-numeral',
+                      active ? 'bg-white text-lapki-accent' : 'bg-red-500 text-white',
+                    )}
+                  >
+                    {t.badge}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
+
+        {tab === 'orders' && (
+          <div className="flex flex-col gap-3">
+            <div className="rounded-[20px] bg-lapki-card px-3.5 py-2.5 border border-black/[0.05] dark:border-white/[0.1] flex items-center gap-2">
+              <Search className="w-4 h-4 text-lapki-muted shrink-0" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Поиск по номеру, имени, комментарию, товару..."
+                className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
+              />
+              {orderSearch && (
+                <button
+                  type="button"
+                  onClick={() => setOrderSearch('')}
+                  className="w-6 h-6 rounded-full bg-lapki-elevated flex items-center justify-center text-lapki-muted shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {filteredOrders.length === 0 ? (
+              <div className="p-6 rounded-[24px] bg-lapki-card text-center border border-black/[0.04] dark:border-white/[0.08] flex flex-col items-center gap-2">
+                <ShoppingBag className="w-8 h-8 text-lapki-subtle" />
+                <div className="text-[14.5px] font-bold text-lapki-ink">Заказов пока нет</div>
+                <p className="text-[12.5px] text-lapki-muted max-w-[270px]">
+                  Когда кто-то оформит заказ или бронь (в том числе с другого аккаунта), уведомление
+                  и комментарий появятся здесь и отправятся в Telegram-бот.
+                </p>
+              </div>
+            ) : (
+              filteredOrders.map((order) => {
+                const formatLabel =
+                  order.format === 'delivery'
+                    ? 'Зоо-доставка'
+                    : order.format === 'video'
+                      ? 'Видео-показ'
+                      : 'В питомнике';
+                const payLabel =
+                  order.paymentMethod === 'tg_pay'
+                    ? 'Telegram Pay'
+                    : order.paymentMethod === 'ton'
+                      ? 'TON Wallet'
+                      : 'Карта';
+
+                return (
+                  <div
+                    key={order.id}
+                    className="rounded-[24px] bg-lapki-card p-3.5 border border-black/[0.04] dark:border-white/[0.08] shadow-sm flex flex-col gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[15px] font-extrabold text-lapki-ink price-numeral">
+                            #{order.id}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-lapki-emeraldSoft text-lapki-emerald text-[10.5px] font-bold">
+                            {formatLabel}
+                          </span>
+                          {order.buyerTgId !== activeTgId && (
+                            <span className="px-2 py-0.5 rounded-full bg-lapki-azureSoft text-lapki-azure text-[10px] font-bold">
+                              Другой акк
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-lapki-muted flex items-center gap-1 mt-0.5">
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            {formatRelativeTime(order.createdAt)} • {order.dateLabel},{' '}
+                            {order.timeSlot}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="text-[15px] font-extrabold text-lapki-accent price-numeral">
+                          {formatPrice(order.depositTotal)}
+                        </div>
+                        <div className="text-[10.5px] text-lapki-muted price-numeral">
+                          {payLabel} • всего {formatPrice(order.orderTotal)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Buyer Info */}
+                    <div className="p-2.5 rounded-2xl bg-lapki-elevated flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-bold text-lapki-ink truncate">
+                          {order.buyerName}{' '}
+                          <span className="font-medium text-lapki-azure">
+                            {order.buyerUsername}
+                          </span>
+                        </div>
+                        <div className="text-[11.5px] text-lapki-muted flex items-center gap-2 flex-wrap mt-0.5 price-numeral">
+                          <span className="flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-lapki-emerald" />
+                            {order.buyerPhone || 'Нет телефона'}
+                          </span>
+                          <span>• {order.city}</span>
+                          <span>• ID {order.buyerTgId}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyId(order.buyerTgId)}
+                        aria-label="Скопировать ID"
+                        className="w-8 h-8 rounded-full bg-lapki-card flex items-center justify-center text-lapki-muted shrink-0"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Ordered Items */}
+                    <div className="flex flex-col gap-1.5">
+                      {order.items.map((it, idx) => (
+                        <div
+                          key={`${it.petId}-${idx}`}
+                          className="flex items-center gap-2.5 text-[12.5px]"
+                        >
+                          <div className="w-9 h-9 rounded-xl overflow-hidden bg-lapki-elevated shrink-0">
+                            <SmartImage
+                              src={it.petImage}
+                              alt={it.petName}
+                              className="w-full h-full"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-lapki-ink truncate">
+                              {it.petName}
+                              {it.quantity > 1 ? ` × ${it.quantity}` : ''}
+                            </div>
+                            <div className="text-[11px] text-lapki-muted truncate">
+                              {it.petBreed}
+                              {it.addOnKitTitle ? ` • + ${it.addOnKitTitle}` : ''}
+                            </div>
+                          </div>
+                          <span className="font-bold text-lapki-ink price-numeral shrink-0">
+                            {formatPrice(it.price * it.quantity)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Customer Order Comment */}
+                    <div
+                      className={cn(
+                        'p-3 rounded-2xl flex items-start gap-2 text-[12.5px]',
+                        order.comment
+                          ? 'bg-lapki-accentSoft/70 border border-lapki-accent/25 text-lapki-ink'
+                          : 'bg-lapki-elevated/70 text-lapki-muted',
+                      )}
+                    >
+                      <MessageSquare
+                        className={cn(
+                          'w-4 h-4 shrink-0 mt-0.5',
+                          order.comment ? 'text-lapki-accent' : 'text-lapki-subtle',
+                        )}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider opacity-75">
+                          Комментарий к заказу
+                        </div>
+                        <div className="font-medium leading-snug mt-0.5 break-words">
+                          {order.comment || 'Покупатель не оставил комментарий'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
 
         {tab === 'users' && (
           <>

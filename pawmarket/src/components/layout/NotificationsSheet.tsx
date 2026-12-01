@@ -1,4 +1,4 @@
-import { Bell, CalendarCheck2, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Bell, CalendarCheck2, ShieldCheck, ShoppingBag, Sparkles, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton } from '../../hooks/useTelegram';
 
@@ -12,6 +12,8 @@ export default function NotificationsSheet({ open, onClose }: NotificationsSheet
   const markAllNotificationsRead = useAppStore((s) => s.markAllNotificationsRead);
   const markNotificationRead = useAppStore((s) => s.markNotificationRead);
   const openPetDetail = useAppStore((s) => s.openPetDetail);
+  const setAdminPanelTab = useAppStore((s) => s.setAdminPanelTab);
+  const setAdminPanelOpen = useAppStore((s) => s.setAdminPanelOpen);
 
   useBackButton(open, onClose);
 
@@ -57,7 +59,11 @@ export default function NotificationsSheet({ open, onClose }: NotificationsSheet
               type="button"
               onClick={() => {
                 markNotificationRead(n.id);
-                if (n.petId) {
+                if (n.type === 'admin_order') {
+                  onClose();
+                  setAdminPanelTab('orders');
+                  setAdminPanelOpen(true);
+                } else if (n.petId) {
                   onClose();
                   openPetDetail(n.petId);
                 }
@@ -68,14 +74,18 @@ export default function NotificationsSheet({ open, onClose }: NotificationsSheet
             >
               <div
                 className={`w-9 h-9 rounded-full shrink-0 flex items-center justify-center ${
-                  n.type === 'booking'
-                    ? 'bg-lapki-accent text-white'
-                    : n.type === 'vet'
-                      ? 'bg-lapki-emerald text-white'
-                      : 'bg-lapki-azure text-white'
+                  n.type === 'admin_order'
+                    ? 'bg-red-500 text-white'
+                    : n.type === 'booking'
+                      ? 'bg-lapki-accent text-white'
+                      : n.type === 'vet'
+                        ? 'bg-lapki-emerald text-white'
+                        : 'bg-lapki-azure text-white'
                 }`}
               >
-                {n.type === 'booking' ? (
+                {n.type === 'admin_order' ? (
+                  <ShoppingBag className="w-4 h-4" />
+                ) : n.type === 'booking' ? (
                   <CalendarCheck2 className="w-4 h-4" />
                 ) : n.type === 'vet' ? (
                   <ShieldCheck className="w-4 h-4" />
@@ -90,7 +100,9 @@ export default function NotificationsSheet({ open, onClose }: NotificationsSheet
                   </span>
                   {!n.read && <span className="w-2 h-2 rounded-full bg-lapki-accent shrink-0" />}
                 </div>
-                <p className="text-[13px] text-lapki-muted mt-0.5 leading-snug">{n.body}</p>
+                <p className="text-[13px] text-lapki-muted mt-0.5 leading-snug whitespace-pre-line">
+                  {n.body}
+                </p>
                 <span className="text-[11px] text-lapki-subtle mt-1 block">{n.time}</span>
               </div>
             </button>

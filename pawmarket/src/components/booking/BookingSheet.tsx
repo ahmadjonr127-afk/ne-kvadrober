@@ -140,7 +140,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         applicantName: displayName,
         applicantHandle: displayUsername,
         applicantPhone: phone || profile.phone,
-        comment: comment.trim() || 'По стандартным условиям питомника',
+        comment: comment.trim(),
         depositAmount: dueNow,
         deliveryFee,
         addOnKitTitle: kitPrice > 0 ? recommendedKit.title : undefined,

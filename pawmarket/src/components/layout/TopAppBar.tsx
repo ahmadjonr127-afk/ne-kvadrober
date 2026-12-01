@@ -24,7 +24,10 @@ export default function TopAppBar({
   const tgIdentity = useAppStore((s) => s.tgIdentity);
   const activeTgId = useAppStore((s) => s.activeTgId);
   const rtRoles = useAppStore((s) => s.rtRoles);
+  const notifications = useAppStore((s) => s.notifications);
   const setAdminPanelOpen = useAppStore((s) => s.setAdminPanelOpen);
+  const setAdminPanelTab = useAppStore((s) => s.setAdminPanelTab);
+  const markAdminOrdersRead = useAppStore((s) => s.markAdminOrdersRead);
   const setModPanelOpen = useAppStore((s) => s.setModPanelOpen);
   const showToast = useAppStore((s) => s.showToast);
   const { isTelegramEnv, closeApp, haptic } = useTelegram();
@@ -35,6 +38,9 @@ export default function TopAppBar({
 
   const isAdmin = activeTgId === SUPER_ADMIN_TG_ID || rtRoles[activeTgId] === 'admin';
   const isMod = isAdmin || rtRoles[activeTgId] === 'moderator';
+  const unreadAdminOrders = notifications.filter(
+    (n) => n.type === 'admin_order' && !n.read,
+  ).length;
 
   const handleLeftClick = () => {
     haptic.selection();
@@ -83,13 +89,22 @@ export default function TopAppBar({
               type="button"
               onClick={() => {
                 haptic.impact('light');
+                if (unreadAdminOrders > 0) {
+                  setAdminPanelTab('orders');
+                  markAdminOrdersRead();
+                }
                 setAdminPanelOpen(true);
               }}
               aria-label="Панель Админа"
               title="Панель Админа (ID 7746688563)"
-              className="w-8 h-8 rounded-full bg-red-500/12 text-red-500 flex items-center justify-center active:scale-95 transition-transform"
+              className="relative w-8 h-8 rounded-full bg-red-500/12 text-red-500 flex items-center justify-center active:scale-95 transition-transform"
             >
               <ShieldAlert className="w-4 h-4" strokeWidth={2.2} />
+              {unreadAdminOrders > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white text-[9.5px] font-bold flex items-center justify-center price-numeral shadow">
+                  {unreadAdminOrders > 9 ? '9+' : unreadAdminOrders}
+                </span>
+              )}
             </button>
           )}
 

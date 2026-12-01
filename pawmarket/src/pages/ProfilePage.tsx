@@ -46,9 +46,13 @@ export default function ProfilePage() {
   const cartItems = useAppStore((s) => s.cartItems);
   const favoriteNurseryIds = useAppStore((s) => s.favoriteNurseryIds);
   const bookings = useAppStore((s) => s.bookings);
+  const notifications = useAppStore((s) => s.notifications);
+  const rtOrders = useAppStore((s) => s.rtOrders);
   const setEditProfileOpen = useAppStore((s) => s.setEditProfileOpen);
   const setAccountSwitcherOpen = useAppStore((s) => s.setAccountSwitcherOpen);
   const setAdminPanelOpen = useAppStore((s) => s.setAdminPanelOpen);
+  const setAdminPanelTab = useAppStore((s) => s.setAdminPanelTab);
+  const markAdminOrdersRead = useAppStore((s) => s.markAdminOrdersRead);
   const setModPanelOpen = useAppStore((s) => s.setModPanelOpen);
   const openConfirmedBooking = useAppStore((s) => s.openConfirmedBooking);
   const openBreederChat = useAppStore((s) => s.openBreederChat);
@@ -63,6 +67,9 @@ export default function ProfilePage() {
 
   const isAdmin = activeTgId === SUPER_ADMIN_TG_ID || rtRoles[activeTgId] === 'admin';
   const isMod = isAdmin || rtRoles[activeTgId] === 'moderator';
+  const unreadAdminOrders = notifications.filter(
+    (n) => n.type === 'admin_order' && !n.read,
+  ).length;
 
   const [historyMode, setHistoryMode] = useState<'bookings' | 'docs' | null>(null);
 
@@ -187,16 +194,28 @@ export default function ProfilePage() {
                 type="button"
                 onClick={() => {
                   haptic.impact('medium');
+                  if (unreadAdminOrders > 0) {
+                    setAdminPanelTab('orders');
+                    markAdminOrdersRead();
+                  }
                   setAdminPanelOpen(true);
                 }}
                 className="p-3 rounded-[20px] bg-red-500/20 border border-red-400/35 text-left flex flex-col gap-1 active:scale-95 transition-transform"
               >
                 <div className="flex items-center justify-between">
                   <ShieldAlert className="w-5 h-5 text-red-400" />
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  {unreadAdminOrders > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold price-numeral">
+                      +{unreadAdminOrders} заказ
+                    </span>
+                  ) : (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  )}
                 </div>
                 <div className="text-[14px] font-bold mt-1">Панель Админа</div>
-                <div className="text-[11px] text-white/70">Онлайн-юзеры, баны, роли</div>
+                <div className="text-[11px] text-white/70">
+                  Заказы ({rtOrders.length}), юзеры, баны
+                </div>
               </button>
             )}
 

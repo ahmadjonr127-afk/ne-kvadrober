@@ -176,9 +176,41 @@ export interface AppNotification {
   title: string;
   body: string;
   time: string;
-  type: 'booking' | 'vet' | 'nursery' | 'promo';
+  type: 'booking' | 'vet' | 'nursery' | 'promo' | 'admin_order';
   read: boolean;
   petId?: string;
+  orderId?: string;
+}
+
+export interface RealtimeOrderItem {
+  petId: string;
+  petName: string;
+  petBreed: string;
+  petImage: string;
+  quantity: number;
+  price: number;
+  depositAmount: number;
+  addOnKitTitle?: string;
+  addOnKitPrice?: number;
+}
+
+export interface RealtimeOrderRecord {
+  id: string;
+  buyerTgId: number;
+  buyerName: string;
+  buyerUsername: string;
+  buyerPhone: string;
+  city: string;
+  items: RealtimeOrderItem[];
+  format: BookingFormat;
+  dateLabel: string;
+  timeSlot: string;
+  paymentMethod: BookingPaymentMethod;
+  depositTotal: number;
+  deliveryFee: number;
+  orderTotal: number;
+  comment: string;
+  createdAt: number;
 }
 
 export interface ToastMessage {
