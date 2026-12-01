@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -14,6 +14,7 @@ import {
   Home,
   MessageSquare,
   Palette,
+  Scale,
   Share2,
   ShieldCheck,
   ShoppingBag,
@@ -26,6 +27,7 @@ import {
 import { getNurseryById, getNurseryPetCount } from '../../data/nurseries';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
+import Avatar from './Avatar';
 import SmartImage from './SmartImage';
 import { formatPrice } from '../../utils/format';
 import { cn } from '../../utils/cn';
@@ -46,11 +48,21 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
   const openSearchWithQuery = useAppStore((s) => s.openSearchWithQuery);
   const favoritePetIds = useAppStore((s) => s.favoritePetIds);
   const toggleFavoritePet = useAppStore((s) => s.toggleFavoritePet);
+  const compareIds = useAppStore((s) => s.compareIds);
+  const toggleCompare = useAppStore((s) => s.toggleCompare);
   const showToast = useAppStore((s) => s.showToast);
   const { haptic } = useTelegram();
 
   const [photoIndex, setPhotoIndex] = useState(0);
   const [showPedigree, setShowPedigree] = useState(false);
+
+  const pet = catalogItems.find((p) => p.id === activePetId && p.status !== 'hidden');
+
+  useEffect(() => {
+    if (!pet) {
+      closePetDetail();
+    }
+  }, [pet, closePetDetail]);
 
   useBackButton(true, () => {
     if (showPedigree) {
@@ -60,7 +72,6 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
     }
   });
 
-  const pet = catalogItems.find((p) => p.id === activePetId);
   if (!pet) return null;
 
   const nursery = getNurseryById(pet.nurseryId);
@@ -69,8 +80,10 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
   const safeIndex = photoIndex % photos.length;
   const activePhoto = photos[safeIndex] ?? pet.image;
   const isFav = favoritePetIds.includes(pet.id);
+  const isCompared = compareIds.includes(pet.id);
   const inCart = cartItems.some((c) => c.petId === pet.id);
   const hasDiscount = Boolean(pet.oldPrice && pet.oldPrice > pet.price);
+  const isReserved = pet.status === 'reserved';
 
   const handleShare = async () => {
     haptic.selection();
@@ -129,7 +142,22 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
               <ArrowLeft className="w-5 h-5" strokeWidth={2.2} />
             </button>
 
-            <div className="px-1.5 py-1 rounded-full glass-capsule flex items-center gap-1">
+            <div className="px-1.5 py-1 rounded-full glass-capsule flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  haptic.selection();
+                  toggleCompare(pet.id);
+                  if (!isCompared) showToast('Добавлено к сравнению', 'info');
+                }}
+                aria-label="К сравнению"
+                className={cn(
+                  'w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform',
+                  isCompared ? 'bg-lapki-accent text-white' : 'text-lapki-ink',
+                )}
+              >
+                <Scale className="w-[17px] h-[17px]" strokeWidth={2.1} />
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -193,12 +221,17 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
           {/* Name, Breed & Price */}
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-[24px] font-bold tracking-tight text-lapki-ink leading-tight">
+              <h1 className="text-[23px] font-bold tracking-tight text-lapki-ink leading-tight">
                 {pet.name}
               </h1>
-              <p className="text-[14px] text-lapki-muted mt-0.5">
+              <p className="text-[13.5px] text-lapki-muted mt-0.5">
                 {pet.breed} • {pet.city}
               </p>
+              <div className="inline-flex items-center gap-1 mt-1 text-[12px] font-bold text-amber-500 price-numeral">
+                <Star className="w-3.5 h-3.5 fill-amber-500" />
+                <span>{pet.rating.toFixed(1)}</span>
+                <span className="text-lapki-muted font-medium">({pet.reviewCount} отзывов)</span>
+              </div>
             </div>
             <div className="text-right shrink-0">
               <div className="text-[22px] font-bold text-lapki-accent price-numeral leading-tight">
@@ -427,13 +460,12 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
             <div className="rounded-[24px] bg-lapki-card p-4 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 rounded-full overflow-hidden bg-lapki-elevated shrink-0">
-                    <img
-                      src={nursery.ownerAvatar}
-                      alt={nursery.ownerName}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
+                  <Avatar
+                    src={nursery.ownerAvatar}
+                    name={nursery.ownerName}
+                    className="w-12 h-12"
+                    textClassName="text-[17px]"
+                  />
                   <div className="min-w-0">
                     <div className="text-[15.5px] font-bold text-lapki-ink truncate">
                       {nursery.ownerName}
@@ -479,13 +511,13 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
 
             <button
               type="button"
-              disabled={pet.status === 'reserved'}
+              disabled={isReserved}
               onClick={() => {
                 haptic.impact('light');
                 addToCart(pet.id);
               }}
               className={cn(
-                'h-12 px-4 rounded-full font-bold text-[13.5px] flex items-center justify-center gap-1.5 active:scale-95 transition-transform shrink-0',
+                'h-12 px-4 rounded-full font-bold text-[13.5px] flex items-center justify-center gap-1.5 active:scale-95 transition-transform shrink-0 disabled:opacity-45',
                 inCart
                   ? 'bg-lapki-emerald text-white'
                   : 'bg-lapki-accentSoft text-lapki-accent',
@@ -497,7 +529,7 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
 
             <button
               type="button"
-              disabled={pet.status === 'reserved'}
+              disabled={isReserved}
               onClick={() => {
                 haptic.impact('medium');
                 openBooking(pet.id);
@@ -505,7 +537,9 @@ function PetDetailInner({ activePetId }: { activePetId: string }) {
               className="flex-1 h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[13.5px] shadow-cta-orange flex items-center justify-center gap-1.5 px-3 active:scale-[0.98] transition-transform truncate disabled:opacity-50"
             >
               <CalendarCheck className="w-4 h-4 shrink-0" />
-              <span className="truncate">Бронь • {formatPrice(pet.price)}</span>
+              <span className="truncate">
+                {isReserved ? 'В резерве' : `Бронь • ${formatPrice(pet.price)}`}
+              </span>
             </button>
           </div>
         </div>

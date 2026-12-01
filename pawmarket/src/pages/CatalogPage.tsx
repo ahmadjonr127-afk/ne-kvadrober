@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUpDown,
@@ -35,16 +35,17 @@ const QUICK_TAGS: {
   apply: {
     query: string;
     group?: SearchCategoryGroup;
-    collection?: 'all' | 'the_boys';
+    collection?: 'all' | 'the_boys' | 'jjk' | 'rick_morty';
     maxPrice?: number;
   };
 }[] = [
+  { label: '#МагическаяБитва', apply: { query: '', group: 'all', collection: 'jjk' } },
+  { label: '#ОгурчикРик', apply: { query: '', group: 'all', collection: 'rick_morty' } },
   { label: '#Пацаны', apply: { query: '', group: 'all', collection: 'the_boys' } },
   { label: '#До 15 000 ₽', apply: { query: '', group: 'all', collection: 'all', maxPrice: 15000 } },
   { label: '#Гипоаллергенные', apply: { query: 'Гипоаллергенный', group: 'all', collection: 'all' } },
   { label: '#Корги', apply: { query: 'Корги', group: 'dogs', collection: 'all' } },
   { label: '#Мейн-кун', apply: { query: 'Мейн-кун', group: 'cats', collection: 'all' } },
-  { label: '#Для квартиры', apply: { query: 'Для квартиры', group: 'all', collection: 'all' } },
 ];
 
 const HISTOGRAM_EDGES = [
@@ -70,8 +71,22 @@ export default function CatalogPage() {
   const { haptic } = useTelegram();
 
   const [isCityOpen, setIsCityOpen] = useState(false);
-  const [cityExactOnly, setCityExactOnly] = useState(false);
+  const [resultsVisible, setResultsVisible] = useState(false);
   const resultsRef = useRef<HTMLDivElement | null>(null);
+  const cityExactOnly = Boolean(filters.cityExactOnly);
+
+  useEffect(() => {
+    const el = resultsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]) setResultsVisible(entries[0].isIntersecting);
+      },
+      { threshold: 0.08 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const cartPetIds = useMemo(() => cartItems.map((c) => c.petId), [cartItems]);
 
@@ -90,7 +105,7 @@ export default function CatalogPage() {
     const list = catalogItems.filter((pet) => {
       if (pet.status === 'hidden') return false;
       if (filters.nurseryId && pet.nurseryId !== filters.nurseryId) return false;
-      if (filters.collection === 'the_boys' && pet.collection !== 'the_boys') return false;
+      if (filters.collection !== 'all' && pet.collection !== filters.collection) return false;
 
       if (filters.categoryGroup === 'dogs' && pet.category !== 'dogs') return false;
       if (filters.categoryGroup === 'cats' && pet.category !== 'cats') return false;
@@ -178,7 +193,6 @@ export default function CatalogPage() {
           type="button"
           onClick={() => {
             haptic.selection();
-            setCityExactOnly(false);
             resetFilters();
           }}
           className="h-8 px-3 rounded-full bg-lapki-card border border-black/[0.05] dark:border-white/[0.1] shadow-sm text-lapki-accent text-[12.5px] font-semibold flex items-center gap-1 active:scale-95 transition-transform"
@@ -237,7 +251,9 @@ export default function CatalogPage() {
           {QUICK_TAGS.map((item) => {
             const isActive =
               filters.activeTag === item.label ||
-              (item.label === '#Пацаны' && filters.collection === 'the_boys');
+              (item.apply.collection &&
+                item.apply.collection !== 'all' &&
+                filters.collection === item.apply.collection);
             return (
               <button
                 key={item.label}
@@ -245,7 +261,14 @@ export default function CatalogPage() {
                 onClick={() => {
                   haptic.selection();
                   if (isActive) {
-                    updateFilters({ activeTag: null, query: '', collection: 'all' });
+                    updateFilters({
+                      activeTag: null,
+                      query: '',
+                      collection: 'all',
+                      categoryGroup: 'all',
+                      minPrice: MIN_LIMIT,
+                      maxPrice: MAX_LIMIT,
+                    });
                   } else {
                     updateFilters({
                       activeTag: item.label,
@@ -266,6 +289,9 @@ export default function CatalogPage() {
                 )}
               >
                 {item.label === '#Пацаны' && <Flame className="w-3.5 h-3.5" />}
+                {(item.label === '#МагическаяБитва' || item.label === '#ОгурчикРик') && (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
                 <span>{item.label}</span>
                 {isActive && <Check className="w-3.5 h-3.5" strokeWidth={2.5} />}
               </button>
@@ -389,7 +415,10 @@ export default function CatalogPage() {
               updateFilters({ minPrice: val });
             }}
             aria-label="Минимальный бюджет"
-            className="lapki-range absolute inset-0 w-full h-full"
+            className={cn(
+              'lapki-range absolute inset-0 w-full h-full',
+              filters.minPrice > MAX_LIMIT - 20000 ? 'z-20' : 'z-10',
+            )}
           />
           <input
             type="range"
@@ -402,7 +431,7 @@ export default function CatalogPage() {
               updateFilters({ maxPrice: val });
             }}
             aria-label="Максимальный бюджет"
-            className="lapki-range absolute inset-0 w-full h-full"
+            className="lapki-range absolute inset-0 w-full h-full z-10"
           />
         </div>
 
@@ -536,7 +565,7 @@ export default function CatalogPage() {
             type="button"
             onClick={() => {
               haptic.selection();
-              setCityExactOnly((v) => !v);
+              updateFilters({ cityExactOnly: !cityExactOnly });
             }}
             className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left"
           >
@@ -612,7 +641,6 @@ export default function CatalogPage() {
             <button
               type="button"
               onClick={() => {
-                setCityExactOnly(false);
                 resetFilters();
               }}
               className="mt-4 px-5 py-2.5 rounded-full bg-lapki-accent text-white text-[13.5px] font-semibold"
@@ -623,22 +651,24 @@ export default function CatalogPage() {
         )}
       </div>
 
-      {/* Floating Show CTA Bar above Dock */}
-      <div className="sticky bottom-24 z-30 pt-1">
-        <button
-          type="button"
-          onClick={scrollToResults}
-          className="w-full h-14 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-between px-5 active:scale-[0.98] transition-transform"
-        >
-          <span className="flex items-center gap-2">
-            <PawPrint className="w-5 h-5" />
-            <span>Показать {pluralizePets(filteredPets.length)}</span>
-          </span>
-          <span className="px-3 py-1 rounded-full bg-white/20 text-[12px] font-bold flex items-center gap-1">
-            Смотреть <ArrowDown className="w-3.5 h-3.5" />
-          </span>
-        </button>
-      </div>
+      {/* Floating Show CTA Bar above Dock — hides cleanly once results are in viewport */}
+      {!resultsVisible && (
+        <div className="sticky bottom-24 z-30 pt-1">
+          <button
+            type="button"
+            onClick={scrollToResults}
+            className="w-full h-14 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-between px-5 active:scale-[0.98] transition-transform"
+          >
+            <span className="flex items-center gap-2">
+              <PawPrint className="w-5 h-5" />
+              <span>Показать {pluralizePets(filteredPets.length)}</span>
+            </span>
+            <span className="px-3 py-1 rounded-full bg-white/20 text-[12px] font-bold flex items-center gap-1">
+              Смотреть <ArrowDown className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        </div>
+      )}
 
       <CitySelectorSheet open={isCityOpen} onClose={() => setIsCityOpen(false)} />
     </div>

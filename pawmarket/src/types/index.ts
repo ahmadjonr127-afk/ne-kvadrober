@@ -17,6 +17,8 @@ export type PetSize = 'small' | 'medium' | 'large';
 
 export type CoatLength = 'short' | 'medium' | 'long';
 
+export type PetCollection = 'the_boys' | 'jjk' | 'rick_morty' | 'standard';
+
 export type ItemKind = 'pet' | 'accessory';
 
 export type ItemStatus = 'available' | 'reserved' | 'hidden';
@@ -68,7 +70,7 @@ export interface PetItem {
   category: Exclude<PetCategory, 'all'>;
   categoryLabel: string;
   kind?: ItemKind;
-  collection?: 'the_boys' | 'standard';
+  collection?: PetCollection;
   status?: ItemStatus;
   ageLabel: string;
   ageMonths: number;
@@ -222,7 +224,7 @@ export interface SearchFilters {
   query: string;
   activeTag: string | null;
   categoryGroup: SearchCategoryGroup;
-  collection: 'all' | 'the_boys';
+  collection: 'all' | 'the_boys' | 'jjk' | 'rick_morty';
   sortBy: SortOption;
   minPrice: number;
   maxPrice: number;
@@ -237,6 +239,7 @@ export interface SearchFilters {
   coat: CoatLength | 'any';
   features: string[];
   nurseryId: string | null;
+  cityExactOnly?: boolean;
 }
 
 export interface CatalogOverride {
@@ -289,4 +292,5 @@ export interface ActivityLogEntry {
 export interface SystemAnnouncement {
   text: string;
   active: boolean;
+  tone?: 'accent' | 'emerald' | 'dark' | 'danger';
 }

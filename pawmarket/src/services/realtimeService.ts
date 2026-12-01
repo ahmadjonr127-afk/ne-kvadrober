@@ -96,13 +96,15 @@ export async function fetchInitialRealtimeState(): Promise<SharedRealtimeState> 
     const customItems: PetItem[] = [];
 
     for (const row of catalogRes.data || []) {
+      const rowPayload = (row.payload || {}) as Partial<PetItem> & { homeStatus?: string };
       if (row.is_custom && row.payload) {
         const item = row.payload as PetItem;
         customItems.push({
           ...item,
           id: row.id,
           price: row.price ?? item.price,
-          oldPrice: row.old_price ?? item.oldPrice,
+          oldPrice:
+            row.old_price === null ? undefined : (row.old_price ?? item.oldPrice),
           depositAmount: row.deposit_amount ?? item.depositAmount,
           status: row.status ?? item.status ?? 'available',
           isFeatured: row.is_featured ?? item.isFeatured,
@@ -111,10 +113,11 @@ export async function fetchInitialRealtimeState(): Promise<SharedRealtimeState> 
         overrides[row.id] = {
           id: row.id,
           price: row.price ?? undefined,
-          oldPrice: row.old_price ?? undefined,
+          oldPrice: row.old_price === null ? null : (row.old_price ?? undefined),
           depositAmount: row.deposit_amount ?? undefined,
           status: row.status ?? undefined,
           isFeatured: row.is_featured ?? undefined,
+          homeStatus: rowPayload.homeStatus,
           updatedAt: row.updated_at ? new Date(row.updated_at).getTime() : Date.now(),
           updatedBy: Number(row.updated_by || SUPER_ADMIN_TG_ID),
         };
@@ -289,9 +292,15 @@ export async function dispatchAdminAction(
     | { action: 'ban'; targetTgId: number; reason: string }
     | { action: 'unban'; targetTgId: number }
     | { action: 'set_role'; targetTgId: number; role: 'user' | 'moderator' }
-    | { action: 'set_announcement'; text: string; active: boolean },
+    | {
+        action: 'set_announcement';
+        text: string;
+        active: boolean;
+        tone?: 'accent' | 'emerald' | 'dark' | 'danger';
+      }
+    | { action: 'clear_logs' },
 ): Promise<SharedRealtimeState> {
-  if (isSupabaseConfigured && getTgInitData()) {
+  if (isSupabaseConfigured && getTgInitData() && payload.action !== 'clear_logs') {
     const res = await fetch('/api/admin-action', {
       method: 'POST',
       headers: {
@@ -300,9 +309,17 @@ export async function dispatchAdminAction(
       },
       body: JSON.stringify(payload),
     });
-    if (res.ok) {
-      return await fetchInitialRealtimeState();
+    if (!res.ok) {
+      let errMsg = `Ошибка сервера (${res.status})`;
+      try {
+        const errJson = (await res.json()) as { error?: string };
+        if (errJson.error) errMsg = errJson.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(errMsg);
     }
+    return await fetchInitialRealtimeState();
   }
 
   const cur = loadLocalSharedState();
@@ -350,12 +367,18 @@ export async function dispatchAdminAction(
       'warning',
     );
   } else if (payload.action === 'set_announcement') {
-    next.announcement = { text: payload.text, active: payload.active };
+    next.announcement = {
+      text: payload.text,
+      active: payload.active,
+      tone: payload.tone ?? 'accent',
+    };
     pushLog(
       payload.active ? 'Объявление на витрине' : 'Объявление отключено',
       payload.text || 'Баннер обновлён',
       'info',
     );
+  } else if (payload.action === 'clear_logs') {
+    next.logs = [];
   }
 
   saveAndBroadcastLocal(next);
@@ -376,7 +399,8 @@ export async function dispatchModAction(
         homeStatus?: string;
       }
     | { action: 'upsert_custom_item'; item: PetItem }
-    | { action: 'delete_custom_item'; id: string },
+    | { action: 'delete_custom_item'; id: string }
+    | { action: 'reset_override'; id: string },
 ): Promise<SharedRealtimeState> {
   if (isSupabaseConfigured && getTgInitData()) {
     const res = await fetch('/api/mod-action', {
@@ -387,9 +411,17 @@ export async function dispatchModAction(
       },
       body: JSON.stringify(payload),
     });
-    if (res.ok) {
-      return await fetchInitialRealtimeState();
+    if (!res.ok) {
+      let errMsg = `Ошибка сервера (${res.status})`;
+      try {
+        const errJson = (await res.json()) as { error?: string };
+        if (errJson.error) errMsg = errJson.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(errMsg);
     }
+    return await fetchInitialRealtimeState();
   }
 
   const cur = loadLocalSharedState();
@@ -439,6 +471,7 @@ export async function dispatchModAction(
             ...(payload.depositAmount !== undefined ? { depositAmount: payload.depositAmount } : {}),
             ...(payload.status !== undefined ? { status: payload.status } : {}),
             ...(payload.isFeatured !== undefined ? { isFeatured: payload.isFeatured } : {}),
+            ...(payload.homeStatus !== undefined ? { homeStatus: payload.homeStatus } : {}),
           }
         : item,
     );
@@ -462,6 +495,9 @@ export async function dispatchModAction(
     next.customItems = next.customItems.filter((i) => i.id !== payload.id);
     delete next.overrides[payload.id];
     pushLog('Модератор удалил товар', `ID ${payload.id}`, 'danger');
+  } else if (payload.action === 'reset_override') {
+    delete next.overrides[payload.id];
+    pushLog('Сброс правок карточки', `ID ${payload.id}`, 'info');
   }
 
   saveAndBroadcastLocal(next);

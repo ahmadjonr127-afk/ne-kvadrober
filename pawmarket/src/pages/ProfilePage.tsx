@@ -30,6 +30,7 @@ import { useTelegram } from '../hooks/useTelegram';
 import { SUPER_ADMIN_TG_ID } from '../services/accountStorage';
 import BookingsHistoryModal from '../components/profile/BookingsHistoryModal';
 import Avatar from '../components/common/Avatar';
+import SmartImage from '../components/common/SmartImage';
 import { formatPrice } from '../utils/format';
 import { cn } from '../utils/cn';
 
@@ -41,6 +42,7 @@ export default function ProfilePage() {
   const rtRoles = useAppStore((s) => s.rtRoles);
   const themeMode = useAppStore((s) => s.themeMode);
   const cycleThemeMode = useAppStore((s) => s.cycleThemeMode);
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const cartItems = useAppStore((s) => s.cartItems);
   const favoriteNurseryIds = useAppStore((s) => s.favoriteNurseryIds);
   const bookings = useAppStore((s) => s.bookings);
@@ -66,7 +68,10 @@ export default function ProfilePage() {
 
   const activeBooking = bookings.find((b) => b.status === 'active') ?? bookings[0];
   const meetingsCount = bookings.filter((b) => b.status !== 'cancelled').length;
-  const cartCount = cartItems.reduce((sum, c) => sum + c.quantity, 0);
+  const visibleIds = new Set(catalogItems.filter((p) => p.status !== 'hidden').map((p) => p.id));
+  const cartCount = cartItems
+    .filter((c) => visibleIds.has(c.petId))
+    .reduce((sum, c) => sum + c.quantity, 0);
 
   const themeLabel =
     themeMode === 'dark' ? 'Тёмная' : themeMode === 'light' ? 'Светлая' : 'Авто (TG)';
@@ -280,11 +285,13 @@ export default function ProfilePage() {
             onClick={() => openConfirmedBooking(activeBooking.id)}
             className="flex items-center gap-3 cursor-pointer"
           >
-            <img
-              src={activeBooking.petImage}
-              alt={activeBooking.petName}
-              className="w-16 h-16 rounded-2xl object-cover shrink-0 bg-lapki-elevated"
-            />
+            <div className="w-16 h-16 rounded-2xl overflow-hidden shrink-0 bg-lapki-elevated">
+              <SmartImage
+                src={activeBooking.petImage}
+                alt={activeBooking.petName}
+                className="w-full h-full"
+              />
+            </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-[16.5px] font-bold text-lapki-ink truncate">

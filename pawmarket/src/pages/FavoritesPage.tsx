@@ -12,11 +12,13 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
+  X,
   Zap,
 } from 'lucide-react';
 import { NURSERIES, getNurseryById, getNurseryPetCount } from '../data/nurseries';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
+import Avatar from '../components/common/Avatar';
 import SmartImage from '../components/common/SmartImage';
 import { formatPrice, pluralizePets } from '../utils/format';
 import { cn } from '../utils/cn';
@@ -32,6 +34,7 @@ export default function FavoritesPage() {
   const toggleFavoriteNursery = useAppStore((s) => s.toggleFavoriteNursery);
   const compareIds = useAppStore((s) => s.compareIds);
   const toggleCompare = useAppStore((s) => s.toggleCompare);
+  const removeCompare = useAppStore((s) => s.removeCompare);
   const setCompareOpen = useAppStore((s) => s.setCompareOpen);
   const cartItems = useAppStore((s) => s.cartItems);
   const addToCart = useAppStore((s) => s.addToCart);
@@ -164,6 +167,7 @@ export default function FavoritesPage() {
                 const isCompared = compareIds.includes(pet.id);
                 const isQuickBook = pet.favStatusTone === 'accent';
                 const inCart = cartPetIds.includes(pet.id);
+                const isReserved = pet.status === 'reserved';
 
                 return (
                   <article
@@ -235,6 +239,14 @@ export default function FavoritesPage() {
                         </span>
                         <span className="text-[11.5px] font-bold text-lapki-ink">К сравнению</span>
                       </button>
+
+                      {isReserved && (
+                        <div className="absolute inset-0 bg-black/35 flex items-center justify-center pointer-events-none">
+                          <span className="px-3.5 py-1.5 rounded-full bg-black/80 text-white text-[12px] font-bold uppercase tracking-wider">
+                            В резерве
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Pet Metadata & Actions */}
@@ -286,34 +298,42 @@ export default function FavoritesPage() {
                       <div className="flex items-center gap-2 pt-0.5">
                         <button
                           type="button"
+                          disabled={isReserved}
                           onClick={() => {
                             haptic.impact('medium');
                             openBooking(pet.id);
                           }}
                           className={cn(
-                            'flex-1 h-11 rounded-full font-bold text-[14px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform',
+                            'flex-1 h-11 rounded-full font-bold text-[14px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-45',
                             isQuickBook || pet.isFeatured
                               ? 'bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white shadow-cta-orange'
                               : 'bg-lapki-card border border-black/[0.08] dark:border-white/[0.15] text-lapki-ink',
                           )}
                         >
-                          {isQuickBook ? (
+                          {isQuickBook && !isReserved ? (
                             <Zap className="w-4 h-4 fill-white" />
                           ) : (
                             <Calendar className="w-4 h-4" />
                           )}
-                          <span>{isQuickBook ? 'Быстрая бронь' : 'Встреча'}</span>
+                          <span>
+                            {isReserved
+                              ? 'В резерве'
+                              : isQuickBook
+                                ? 'Быстрая бронь'
+                                : 'Встреча'}
+                          </span>
                         </button>
 
                         <button
                           type="button"
+                          disabled={isReserved}
                           onClick={() => {
                             haptic.impact('light');
                             addToCart(pet.id);
                           }}
                           aria-label="Добавить в корзину"
                           className={cn(
-                            'w-11 h-11 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform',
+                            'w-11 h-11 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform disabled:opacity-40',
                             inCart
                               ? 'bg-lapki-emerald text-white'
                               : 'bg-lapki-accentSoft text-lapki-accent',
@@ -358,13 +378,12 @@ export default function FavoritesPage() {
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-full overflow-hidden bg-lapki-elevated shrink-0">
-                      <img
-                        src={nursery.ownerAvatar}
-                        alt={nursery.ownerName}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
+                    <Avatar
+                      src={nursery.ownerAvatar}
+                      name={nursery.ownerName}
+                      className="w-12 h-12"
+                      textClassName="text-[17px]"
+                    />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[16px] font-bold text-lapki-ink truncate">
@@ -463,23 +482,36 @@ export default function FavoritesPage() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={comparePets.length < 2}
-                onClick={() => {
-                  haptic.impact('light');
-                  setCompareOpen(true);
-                }}
-                className={cn(
-                  'h-10 px-4 rounded-full font-bold text-[13px] flex items-center gap-1 shrink-0 transition-all',
-                  comparePets.length >= 2
-                    ? 'bg-lapki-ink text-lapki-card dark:bg-white dark:text-black active:scale-95'
-                    : 'bg-lapki-elevated text-lapki-muted opacity-70',
-                )}
-              >
-                <span>Открыть</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic.selection();
+                    comparePets.forEach((p) => removeCompare(p.id));
+                  }}
+                  aria-label="Очистить сравнение"
+                  className="w-9 h-9 rounded-full bg-lapki-elevated text-lapki-muted flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={comparePets.length < 2}
+                  onClick={() => {
+                    haptic.impact('light');
+                    setCompareOpen(true);
+                  }}
+                  className={cn(
+                    'h-10 px-4 rounded-full font-bold text-[13px] flex items-center gap-1 shrink-0 transition-all',
+                    comparePets.length >= 2
+                      ? 'bg-lapki-ink text-lapki-card dark:bg-white dark:text-black active:scale-95'
+                      : 'bg-lapki-elevated text-lapki-muted opacity-70',
+                  )}
+                >
+                  <span>Открыть</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

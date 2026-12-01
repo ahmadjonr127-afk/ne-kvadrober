@@ -3,6 +3,7 @@ import { ArrowLeft, ExternalLink, Send, ShieldCheck } from 'lucide-react';
 import { getNurseryById } from '../../data/nurseries';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
+import Avatar from '../common/Avatar';
 import { cn } from '../../utils/cn';
 
 const QUICK_PROMPTS = [
@@ -54,13 +55,12 @@ export default function BreederChatSheet() {
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-lapki-elevated">
-            <img
-              src={nursery.ownerAvatar}
-              alt={nursery.ownerName}
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <Avatar
+            src={nursery.ownerAvatar}
+            name={nursery.ownerName}
+            className="w-9 h-9"
+            textClassName="text-[13px]"
+          />
           <div className="min-w-0">
             <div className="text-[14.5px] font-bold text-lapki-ink truncate flex items-center gap-1">
               <span>{nursery.ownerName}</span>

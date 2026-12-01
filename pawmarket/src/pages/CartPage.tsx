@@ -20,7 +20,14 @@ import { getNurseryById } from '../data/nurseries';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
 import SmartImage from '../components/common/SmartImage';
-import { formatPhone, formatPrice, formatStars, formatTon, pluralizeItems } from '../utils/format';
+import {
+  formatPhone,
+  formatPrice,
+  formatStars,
+  formatTon,
+  isValidPhone,
+  pluralizeItems,
+} from '../utils/format';
 import type { BookingFormat, BookingPaymentMethod } from '../types';
 import { cn } from '../utils/cn';
 
@@ -56,6 +63,7 @@ export default function CartPage() {
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const openSearchWithQuery = useAppStore((s) => s.openSearchWithQuery);
   const setAccountSwitcherOpen = useAppStore((s) => s.setAccountSwitcherOpen);
+  const showToast = useAppStore((s) => s.showToast);
   const profile = useAppStore((s) => s.profile);
   const { haptic } = useTelegram();
 
@@ -64,14 +72,15 @@ export default function CartPage() {
   const [dateIdx, setDateIdx] = useState(1);
   const [timeSlot, setTimeSlot] = useState('16:00 – 18:00');
   const [paymentMethod, setPaymentMethod] = useState<BookingPaymentMethod>('tg_pay');
-  const [phone, setPhone] = useState(profile.phone);
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
   const [comment, setComment] = useState('');
+  const phone = phoneDraft ?? profile.phone;
 
   const resolvedRows = useMemo(
     () =>
       cartItems
         .map((ci) => {
-          const pet = catalogItems.find((p) => p.id === ci.petId);
+          const pet = catalogItems.find((p) => p.id === ci.petId && p.status !== 'hidden');
           if (!pet) return null;
           const kit = ADDON_KITS.find((k) => k.id === pet.recommendedKitId) ?? ADDON_KITS[0]!;
           const nursery = getNurseryById(pet.nurseryId);
@@ -81,8 +90,10 @@ export default function CartPage() {
     [cartItems, catalogItems],
   );
 
-  const selectedRows = resolvedRows.filter((r) => r.ci.selected);
+  const selectableRows = resolvedRows.filter((r) => r.pet.status !== 'reserved');
+  const selectedRows = selectableRows.filter((r) => r.ci.selected);
   const selectedQty = selectedRows.reduce((s, r) => s + r.ci.quantity, 0);
+  const allSelected = selectableRows.length > 0 && selectedRows.length === selectableRows.length;
 
   const subtotal = selectedRows.reduce((sum, r) => {
     const kitPrice = r.ci.includeKit && r.pet.kind !== 'accessory' ? r.kit.price : 0;
@@ -102,6 +113,11 @@ export default function CartPage() {
 
   const handleCheckout = () => {
     if (selectedRows.length === 0) return;
+    if (!isValidPhone(phone)) {
+      haptic.notification('warning');
+      showToast('Введите корректный номер телефона (+7 ...)', 'warning');
+      return;
+    }
     haptic.notification('success');
     const selectedDate = dateOptions[dateIdx] ?? dateOptions[0]!;
     checkoutCart({
@@ -111,6 +127,17 @@ export default function CartPage() {
       phone,
       comment,
       paymentMethod,
+    });
+  };
+
+  const toggleAllSelected = () => {
+    haptic.selection();
+    selectableRows.forEach((r) => {
+      if (allSelected && r.ci.selected) {
+        toggleCartItemSelected(r.pet.id);
+      } else if (!allSelected && !r.ci.selected) {
+        toggleCartItemSelected(r.pet.id);
+      }
     });
   };
 
@@ -191,32 +218,62 @@ export default function CartPage() {
         </div>
       ) : (
         <>
+          {selectableRows.length > 1 && (
+            <div className="flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={toggleAllSelected}
+                className="text-[12.5px] font-bold text-lapki-azure flex items-center gap-1.5"
+              >
+                <span
+                  className={cn(
+                    'w-4 h-4 rounded flex items-center justify-center border',
+                    allSelected
+                      ? 'bg-lapki-accent border-lapki-accent text-white'
+                      : 'border-lapki-subtle/60',
+                  )}
+                >
+                  {allSelected && <Check className="w-3 h-3" strokeWidth={3} />}
+                </span>
+                <span>{allSelected ? 'Снять выбор со всех' : 'Выбрать все'}</span>
+              </button>
+              <span className="text-[12px] text-lapki-muted price-numeral">
+                Выбрано: {selectedRows.length} из {selectableRows.length}
+              </span>
+            </div>
+          )}
+
           {/* Cart Items */}
           <div className="flex flex-col gap-3">
             {resolvedRows.map(({ ci, pet, kit, nursery }) => {
               const isAccessory = pet.kind === 'accessory';
+              const isReserved = pet.status === 'reserved';
               const hasDiscount = Boolean(pet.oldPrice && pet.oldPrice > pet.price);
               return (
                 <article
                   key={pet.id}
-                  className="rounded-[24px] bg-lapki-card p-3 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-2.5"
+                  className={cn(
+                    'rounded-[24px] bg-lapki-card p-3 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-2.5',
+                    isReserved && 'opacity-70',
+                  )}
                 >
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
+                      disabled={isReserved}
                       onClick={() => {
                         haptic.selection();
                         toggleCartItemSelected(pet.id);
                       }}
                       aria-label="Выбрать товар"
                       className={cn(
-                        'mt-5 w-6 h-6 rounded-full flex items-center justify-center border shrink-0 transition-colors',
-                        ci.selected
+                        'mt-5 w-6 h-6 rounded-full flex items-center justify-center border shrink-0 transition-colors disabled:opacity-40',
+                        ci.selected && !isReserved
                           ? 'bg-lapki-accent border-lapki-accent text-white'
                           : 'border-lapki-subtle/50 bg-transparent',
                       )}
                     >
-                      {ci.selected && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                      {ci.selected && !isReserved && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
                     </button>
 
                     <div
@@ -264,8 +321,18 @@ export default function CartPage() {
                               {formatPrice(pet.oldPrice! * ci.quantity)}
                             </span>
                           )}
-                          <div className="text-[11px] text-lapki-emerald font-semibold price-numeral">
-                            Депозит сейчас: {formatPrice(pet.depositAmount * ci.quantity)}
+                          <div className="text-[11px] font-semibold price-numeral">
+                            {isReserved ? (
+                              <span className="text-amber-500">Забронирован (недоступен)</span>
+                            ) : isAccessory ? (
+                              <span className="text-lapki-emerald">
+                                Оплата: {formatPrice(pet.depositAmount * ci.quantity)}
+                              </span>
+                            ) : (
+                              <span className="text-lapki-emerald">
+                                Депозит сейчас: {formatPrice(pet.depositAmount * ci.quantity)}
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -328,6 +395,13 @@ export default function CartPage() {
               );
             })}
           </div>
+
+          {/* Prompt when items exist but none selected */}
+          {selectedRows.length === 0 && (
+            <div className="rounded-[22px] bg-lapki-card p-4 text-center border border-black/[0.04] dark:border-white/[0.08] text-[13px] text-lapki-muted">
+              Отметьте галочкой хотя бы одну доступную позицию, чтобы перейти к оформлению заказа.
+            </div>
+          )}
 
           {/* Delivery / Format & Date Options */}
           {selectedRows.length > 0 && (
@@ -416,7 +490,7 @@ export default function CartPage() {
                 <input
                   type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(formatPhone(e.target.value))}
+                  onChange={(e) => setPhoneDraft(formatPhone(e.target.value))}
                   placeholder="Телефон для связи"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-lapki-elevated text-[13.5px] text-lapki-ink price-numeral outline-none"
                 />

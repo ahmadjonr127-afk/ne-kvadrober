@@ -16,9 +16,18 @@ const NAV_ITEMS: { id: MainTab; label: string; icon: typeof PawPrint }[] = [
 export default function LiquidBottomDock() {
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
-  const favCount = useAppStore((s) => s.favoritePetIds.length);
-  const cartCount = useAppStore((s) => s.cartItems.reduce((sum, item) => sum + item.quantity, 0));
+  const catalogItems = useAppStore((s) => s.catalogItems);
+  const favoritePetIds = useAppStore((s) => s.favoritePetIds);
+  const cartItems = useAppStore((s) => s.cartItems);
   const { haptic } = useTelegram();
+
+  const visibleIds = new Set(
+    catalogItems.filter((p) => p.status !== 'hidden').map((p) => p.id),
+  );
+  const favCount = favoritePetIds.filter((id) => visibleIds.has(id)).length;
+  const cartCount = cartItems
+    .filter((item) => visibleIds.has(item.petId))
+    .reduce((sum, item) => sum + item.quantity, 0);
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none pb-safe">

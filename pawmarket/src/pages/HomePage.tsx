@@ -5,7 +5,6 @@ import {
   Cat,
   ChevronDown,
   Dog,
-  Flame,
   MapPin,
   Megaphone,
   Package,
@@ -67,6 +66,25 @@ export default function HomePage() {
     [catalogItems],
   );
 
+  const jjkCount = useMemo(
+    () => catalogItems.filter((p) => p.collection === 'jjk' && p.status !== 'hidden').length,
+    [catalogItems],
+  );
+
+  const rickCount = useMemo(
+    () => catalogItems.filter((p) => p.collection === 'rick_morty' && p.status !== 'hidden').length,
+    [catalogItems],
+  );
+
+  const announcementToneClass =
+    rtAnnouncement.tone === 'emerald'
+      ? 'from-[#08B146] to-[#006E28]'
+      : rtAnnouncement.tone === 'dark'
+        ? 'from-[#1f1c2c] to-[#3a1c1a]'
+        : rtAnnouncement.tone === 'danger'
+          ? 'from-red-600 to-rose-700'
+          : 'from-lapki-accent to-lapki-accentDeep';
+
   const gridPets = useMemo(() => {
     const visible = catalogItems.filter((p) => p.status !== 'hidden');
     const byCategory =
@@ -82,7 +100,12 @@ export default function HomePage() {
     <div className="px-4 pt-3 pb-28 flex flex-col gap-4">
       {/* Live Admin Announcement Banner */}
       {rtAnnouncement.active && rtAnnouncement.text && (
-        <div className="rounded-[20px] bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white px-3.5 py-2.5 shadow-cta-orange flex items-center gap-2.5">
+        <div
+          className={cn(
+            'rounded-[20px] bg-gradient-to-r text-white px-3.5 py-2.5 shadow-cta-orange flex items-center gap-2.5',
+            announcementToneClass,
+          )}
+        >
           <Megaphone className="w-4 h-4 shrink-0" />
           <span className="text-[12.5px] font-semibold leading-snug">{rtAnnouncement.text}</span>
         </div>
@@ -90,18 +113,18 @@ export default function HomePage() {
 
       {/* Row 1: City Pill, Personal Store Switcher & Notification Bell */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={() => {
               haptic.selection();
               setIsCityOpen(true);
             }}
-            className="h-10 px-3 rounded-full bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.1] flex items-center gap-1.5 text-[13.5px] font-semibold text-lapki-ink active:scale-95 transition-transform shrink-0"
+            className="h-10 px-3 rounded-full bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.1] flex items-center gap-1.5 text-[13px] font-semibold text-lapki-ink active:scale-95 transition-transform max-w-[165px] shrink-0"
           >
             <MapPin className="w-4 h-4 text-lapki-accent shrink-0" strokeWidth={2.2} />
-            <span>{selectedCity}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-lapki-muted" />
+            <span className="truncate">{selectedCity}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-lapki-muted shrink-0" />
           </button>
 
           <button
@@ -110,7 +133,7 @@ export default function HomePage() {
               haptic.selection();
               setAccountSwitcherOpen(true);
             }}
-            className="h-10 px-3 rounded-full bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.1] flex items-center gap-1.5 text-[12.5px] font-semibold text-lapki-ink active:scale-95 transition-transform min-w-0"
+            className="h-10 px-3 rounded-full bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.1] flex items-center gap-1.5 text-[12.5px] font-semibold text-lapki-ink active:scale-95 transition-transform min-w-0 flex-1"
           >
             <Store className="w-3.5 h-3.5 text-lapki-azure shrink-0" />
             <span className="truncate">{profile.storeName}</span>
@@ -152,40 +175,116 @@ export default function HomePage() {
         }}
       />
 
-      {/* Row 2.5: Featured The Boys Collection Banner */}
-      <button
-        type="button"
-        onClick={() => {
-          haptic.impact('light');
-          openSearchWithQuery({
-            collection: 'the_boys',
-            categoryGroup: 'all',
-            query: '',
-            activeTag: null,
-          });
-        }}
-        className="w-full text-left rounded-[22px] bg-gradient-to-r from-[#1f1c2c] to-[#3a1c1a] text-white p-3.5 shadow-glass-card flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-lapki-accent/25 border border-lapki-accent/40 flex items-center justify-center shrink-0">
-            <Flame className="w-5 h-5 text-lapki-accent fill-lapki-accent" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[14px] font-bold leading-tight flex items-center gap-1.5">
-              <span className="truncate">Коллекция «Пацаны»</span>
-              <span className="px-2 py-0.5 rounded-full bg-lapki-accent text-[10px] font-extrabold uppercase">
-                {theBoysCount} героев
-              </span>
+      {/* Row 2.5: Fan Collections Horizontal Showcase */}
+      <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            haptic.impact('light');
+            openSearchWithQuery({
+              collection: 'jjk',
+              categoryGroup: 'all',
+              query: '',
+              activeTag: null,
+            });
+          }}
+          className="shrink-0 w-[84%] text-left rounded-[22px] bg-gradient-to-r from-[#0f172a] via-[#1e1b4b] to-[#311042] text-white p-3.5 shadow-glass-card flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="./pets/cat-gojo.jpg"
+              alt="Магическая битва"
+              className="w-11 h-11 rounded-2xl object-cover ring-2 ring-sky-400/50 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold leading-tight flex items-center gap-1.5">
+                <span className="truncate">Магическая битва</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-sky-500 text-[9.5px] font-extrabold uppercase shrink-0">
+                  {jjkCount} JJK
+                </span>
+              </div>
+              <p className="text-[11.5px] text-white/75 truncate mt-0.5">
+                Годзё, Сукуна и Нанами в каноничных образах
+              </p>
             </div>
-            <p className="text-[12px] text-white/75 truncate mt-0.5">
-              Все 7 хомячков Семёрки в костюмах + кот Билли Бутчер
-            </p>
           </div>
-        </div>
-        <span className="px-3 py-1.5 rounded-full bg-white/15 text-[12px] font-bold shrink-0">
-          Открыть
-        </span>
-      </button>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-bold shrink-0">
+            Смотреть
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptic.impact('light');
+            openSearchWithQuery({
+              collection: 'the_boys',
+              categoryGroup: 'all',
+              query: '',
+              activeTag: null,
+            });
+          }}
+          className="shrink-0 w-[84%] text-left rounded-[22px] bg-gradient-to-r from-[#1f1c2c] to-[#3a1c1a] text-white p-3.5 shadow-glass-card flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="./pets/hamster-homelander.jpg"
+              alt="Коллекция Пацаны"
+              className="w-11 h-11 rounded-2xl object-cover ring-2 ring-lapki-accent/60 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold leading-tight flex items-center gap-1.5">
+                <span className="truncate">Коллекция «Пацаны»</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-lapki-accent text-[9.5px] font-extrabold uppercase shrink-0">
+                  {theBoysCount} героев
+                </span>
+              </div>
+              <p className="text-[11.5px] text-white/75 truncate mt-0.5">
+                Обновлённые хомячки Семёрки + кот Бутчер
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-bold shrink-0">
+            Открыть
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptic.impact('light');
+            openSearchWithQuery({
+              collection: 'rick_morty',
+              categoryGroup: 'all',
+              query: '',
+              activeTag: null,
+            });
+          }}
+          className="shrink-0 w-[84%] text-left rounded-[22px] bg-gradient-to-r from-[#064e3b] to-[#0f766e] text-white p-3.5 shadow-glass-card flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="./pets/exotic-picklerick.jpg"
+              alt="Огурчик Рик"
+              className="w-11 h-11 rounded-2xl object-cover ring-2 ring-emerald-300/60 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold leading-tight flex items-center gap-1.5">
+                <span className="truncate">Рик и Морти C-137</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-400 text-black text-[9.5px] font-extrabold uppercase shrink-0">
+                  {rickCount} хит
+                </span>
+              </div>
+              <p className="text-[11.5px] text-white/80 truncate mt-0.5">
+                Огурчик Рик в лабораторном экзоскелете
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-bold shrink-0">
+            Смотреть
+          </span>
+        </button>
+      </div>
 
       {/* Row 3: Category Filter Pills */}
       <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5">

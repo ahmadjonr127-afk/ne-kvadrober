@@ -41,7 +41,7 @@ export const DEFAULT_FILTERS: SearchFilters = {
   collection: 'all',
   sortBy: 'ai_match',
   minPrice: 4000,
-  maxPrice: 120000,
+  maxPrice: 150000,
   onlyVetPassport: false,
   onlyPedigree: false,
   onlyVetChecked: false,
@@ -53,6 +53,7 @@ export const DEFAULT_FILTERS: SearchFilters = {
   coat: 'any',
   features: [],
   nurseryId: null,
+  cityExactOnly: false,
 };
 
 export const DEMO_ACCOUNTS: DeviceAccount[] = [
@@ -78,6 +79,7 @@ export const DEMO_ACCOUNTS: DeviceAccount[] = [
 
 export function isLocalhostEnv(): boolean {
   if (typeof window === 'undefined') return false;
+  if (window.location.protocol === 'file:') return true;
   const host = window.location.hostname;
   return host === 'localhost' || host === '127.0.0.1';
 }
@@ -353,4 +355,17 @@ export function saveAccountData(accountId: string, data: PersistedAccountData) {
   } catch {
     // ignore
   }
+}
+
+export function deleteLocalAccountStorage(accountId: string): DeviceAccount[] {
+  const existing = loadAccountsRegistry();
+  const next = existing.filter((a) => a.accountId !== accountId);
+  const safeNext = next.length > 0 ? next : [...DEMO_ACCOUNTS];
+  saveAccountsRegistry(safeNext);
+  try {
+    localStorage.removeItem(`${ACCOUNT_DATA_PREFIX}${accountId}`);
+  } catch {
+    // ignore
+  }
+  return safeNext;
 }

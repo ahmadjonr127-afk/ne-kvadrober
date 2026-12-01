@@ -28,6 +28,7 @@ import {
   DEMO_ACCOUNTS,
   SUPER_ADMIN_TG_ID,
   createAccountSeedData,
+  deleteLocalAccountStorage,
   getActiveAccountId,
   isLocalhostEnv,
   loadAccountData,
@@ -194,6 +195,7 @@ interface AppState {
     city: string;
     lookingFor: 'dogs' | 'cats' | 'other';
   }) => void;
+  deleteLocalAccount: (accountId: string) => void;
   activateDevOwnerAccount: () => void;
   syncTelegramUser: (tgUser: {
     id: number;
@@ -333,7 +335,12 @@ interface AppState {
   adminBanUser: (targetTgId: number, reason: string) => Promise<void>;
   adminUnbanUser: (targetTgId: number) => Promise<void>;
   adminSetRole: (targetTgId: number, role: 'user' | 'moderator') => Promise<void>;
-  adminSetAnnouncement: (text: string, active: boolean) => Promise<void>;
+  adminSetAnnouncement: (
+    text: string,
+    active: boolean,
+    tone?: SystemAnnouncement['tone'],
+  ) => Promise<void>;
+  adminClearLogs: () => Promise<void>;
   modUpdateItem: (patch: {
     id: string;
     price?: number;
@@ -345,6 +352,7 @@ interface AppState {
   }) => Promise<void>;
   modAddOrEditCustomItem: (item: PetItem) => Promise<void>;
   modDeleteCustomItem: (id: string) => Promise<void>;
+  modResetOverride: (id: string) => Promise<void>;
 
   // Toasts
   toasts: ToastMessage[];
@@ -464,6 +472,32 @@ export const useAppStore = create<AppState>()((set, get) => ({
       detail: `${cleanName} (${city})`,
       tone: 'success',
     });
+  },
+
+  deleteLocalAccount: (accountId) => {
+    const state = get();
+    if (DEMO_ACCOUNTS.some((d) => d.accountId === accountId)) return;
+    const target = state.deviceAccounts.find((a) => a.accountId === accountId);
+    if (!target || target.isTelegramManaged) return;
+
+    const nextRegistry = deleteLocalAccountStorage(accountId);
+    if (state.activeAccountId === accountId) {
+      const fallback = nextRegistry[0] ?? DEMO_ACCOUNTS[0]!;
+      const loaded = loadAccountData(fallback);
+      setActiveAccountId(fallback.accountId);
+      syncActiveThemeMarker(loaded.themeMode);
+      set({
+        deviceAccounts: nextRegistry,
+        activeAccountId: fallback.accountId,
+        activeTgId: fallback.tgId,
+        ...loaded,
+        isAdminPanelOpen: false,
+        isModPanelOpen: false,
+      });
+    } else {
+      set({ deviceAccounts: nextRegistry });
+    }
+    get().showToast(`Аккаунт «${target.name}» удалён`, 'info');
   },
 
   activateDevOwnerAccount: () => {
@@ -819,7 +853,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
     selectedItems.forEach((ci, idx) => {
       const pet = state.catalogItems.find((p) => p.id === ci.petId);
-      if (!pet) return;
+      if (!pet || pet.status === 'reserved' || pet.status === 'hidden') return;
       const nursery = getNurseryById(pet.nurseryId);
       const kit = ADDON_KITS.find((k) => k.id === pet.recommendedKitId) ?? ADDON_KITS[0]!;
       const kitPrice = ci.includeKit && pet.kind !== 'accessory' ? kit.price : 0;
@@ -950,11 +984,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
     persistCurrentAccount(get);
 
     setTimeout(() => {
+      const replyDate = new Date();
+      const replyTime = `${String(replyDate.getHours()).padStart(2, '0')}:${String(replyDate.getMinutes()).padStart(2, '0')}`;
       const reply: ChatMessage = {
         id: `b-${Date.now() + 1}`,
         sender: 'breeder',
         text: 'Спасибо за сообщение! Документы и ветпаспорт приготовлю к вашему визиту. До связи в «Лапках»!',
-        time,
+        time: replyTime,
       };
       set((state) => ({
         chatThreads: {
@@ -1067,77 +1103,133 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   adminBanUser: async (targetTgId, reason) => {
     const s = get();
-    const next = await dispatchAdminAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'ban', targetTgId, reason },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast(`Пользователь ID ${targetTgId} заблокирован`, 'warning');
+    try {
+      const next = await dispatchAdminAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'ban', targetTgId, reason },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast(`Пользователь ID ${targetTgId} заблокирован`, 'warning');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка блокировки', 'warning');
+    }
   },
 
   adminUnbanUser: async (targetTgId) => {
     const s = get();
-    const next = await dispatchAdminAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'unban', targetTgId },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast(`Пользователь ID ${targetTgId} разблокирован`, 'success');
+    try {
+      const next = await dispatchAdminAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'unban', targetTgId },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast(`Пользователь ID ${targetTgId} разблокирован`, 'success');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка разблокировки', 'warning');
+    }
   },
 
   adminSetRole: async (targetTgId, role) => {
     const s = get();
-    const next = await dispatchAdminAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'set_role', targetTgId, role },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast(
-      role === 'moderator'
-        ? `ID ${targetTgId} назначен модератором`
-        : `Права модератора сняты с ID ${targetTgId}`,
-      'info',
-    );
+    try {
+      const next = await dispatchAdminAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'set_role', targetTgId, role },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast(
+        role === 'moderator'
+          ? `ID ${targetTgId} назначен модератором`
+          : `Права модератора сняты с ID ${targetTgId}`,
+        'info',
+      );
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка смены роли', 'warning');
+    }
   },
 
-  adminSetAnnouncement: async (text, active) => {
+  adminSetAnnouncement: async (text, active, tone = 'accent') => {
     const s = get();
-    const next = await dispatchAdminAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'set_announcement', text, active },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast(active ? 'Объявление опубликовано на витрине' : 'Объявление скрыто', 'info');
+    try {
+      const next = await dispatchAdminAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'set_announcement', text, active, tone },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast(active ? 'Объявление опубликовано на витрине' : 'Объявление скрыто', 'info');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка обновления баннера', 'warning');
+    }
+  },
+
+  adminClearLogs: async () => {
+    const s = get();
+    try {
+      const next = await dispatchAdminAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'clear_logs' },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast('Локальная лента событий очищена', 'info');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Не удалось очистить логи', 'warning');
+    }
   },
 
   modUpdateItem: async (patch) => {
     const s = get();
-    const next = await dispatchModAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'update_override', ...patch },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast('Изменения применены в реальном времени', 'success');
+    try {
+      const next = await dispatchModAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'update_override', ...patch },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast('Изменения применены в реальном времени', 'success');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка обновления товара', 'warning');
+    }
   },
 
   modAddOrEditCustomItem: async (item) => {
     const s = get();
-    const next = await dispatchModAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'upsert_custom_item', item },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast(`Товар «${item.name}» опубликован в каталоге`, 'success');
+    try {
+      const next = await dispatchModAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'upsert_custom_item', item },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast(`Товар «${item.name}» сохранён в каталоге`, 'success');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка сохранения товара', 'warning');
+    }
   },
 
   modDeleteCustomItem: async (id) => {
     const s = get();
-    const next = await dispatchModAction(
-      { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
-      { action: 'delete_custom_item', id },
-    );
-    applySharedRealtimeState(set, next);
-    get().showToast('Товар удалён из каталога', 'info');
+    try {
+      const next = await dispatchModAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'delete_custom_item', id },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast('Товар удалён из каталога', 'info');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка удаления товара', 'warning');
+    }
+  },
+
+  modResetOverride: async (id) => {
+    const s = get();
+    try {
+      const next = await dispatchModAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'reset_override', id },
+      );
+      applySharedRealtimeState(set, next);
+      get().showToast('Правки карточки сброшены к оригиналу', 'info');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка сброса правок', 'warning');
+    }
   },
 
   toasts: [],

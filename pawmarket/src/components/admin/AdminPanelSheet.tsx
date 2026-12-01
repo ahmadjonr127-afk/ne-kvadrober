@@ -3,31 +3,86 @@ import {
   Activity,
   ArrowLeft,
   Ban,
+  BarChart3,
   CheckCircle2,
+  Copy,
   Megaphone,
+  Package,
   Radio,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserCog,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import { SUPER_ADMIN_TG_ID } from '../../services/accountStorage';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import Avatar from '../common/Avatar';
+import CatalogModerationView from './CatalogModerationView';
 import { formatPrice, formatRelativeTime } from '../../utils/format';
+import type { ActivityLogEntry, SystemAnnouncement } from '../../types';
 import { cn } from '../../utils/cn';
 
 const BAN_PRESETS = ['Нарушение правил', 'Фейковые брони', 'Спам в чате'];
 
+const ANNOUNCEMENT_TEMPLATES = [
+  '🔥 Новинка! Сатору Годзё, Сукуна, Нанами и Огурчик Рик уже на витрине!',
+  '⚡ Обновлённая «Семёрка Пацанов» — скидки до 20% сегодня',
+  '🚚 Бесплатная бережная зоо-доставка по Москве при броне от 50 000 ₽',
+];
+
+const ANNOUNCEMENT_TONES: {
+  id: NonNullable<SystemAnnouncement['tone']>;
+  label: string;
+  previewClass: string;
+}[] = [
+  {
+    id: 'accent',
+    label: 'Оранжевый',
+    previewClass: 'bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white',
+  },
+  {
+    id: 'emerald',
+    label: 'Изумруд',
+    previewClass: 'bg-gradient-to-r from-[#08B146] to-[#006E28] text-white',
+  },
+  {
+    id: 'dark',
+    label: 'Тёмный',
+    previewClass: 'bg-gradient-to-r from-[#1f1c2c] to-[#3a1c1a] text-white',
+  },
+  {
+    id: 'danger',
+    label: 'Срочный',
+    previewClass: 'bg-gradient-to-r from-red-600 to-rose-700 text-white',
+  },
+];
+
 export default function AdminPanelSheet() {
   const open = useAppStore((s) => s.isAdminPanelOpen);
   const setOpen = useAppStore((s) => s.setAdminPanelOpen);
-  const setModPanelOpen = useAppStore((s) => s.setModPanelOpen);
   const activeTgId = useAppStore((s) => s.activeTgId);
+  const rtRoles = useAppStore((s) => s.rtRoles);
+
+  useBackButton(open, () => setOpen(false));
+
+  const isAllowed = activeTgId === SUPER_ADMIN_TG_ID || rtRoles[activeTgId] === 'admin';
+  if (!open || !isAllowed) return null;
+
+  return <AdminPanelInner />;
+}
+
+function AdminPanelInner() {
+  const setOpen = useAppStore((s) => s.setAdminPanelOpen);
+  const activeTgId = useAppStore((s) => s.activeTgId);
+  const catalogItems = useAppStore((s) => s.catalogItems);
   const rtUsers = useAppStore((s) => s.rtUsers);
   const rtBans = useAppStore((s) => s.rtBans);
   const rtRoles = useAppStore((s) => s.rtRoles);
@@ -37,30 +92,108 @@ export default function AdminPanelSheet() {
   const adminUnbanUser = useAppStore((s) => s.adminUnbanUser);
   const adminSetRole = useAppStore((s) => s.adminSetRole);
   const adminSetAnnouncement = useAppStore((s) => s.adminSetAnnouncement);
-  const { haptic } = useTelegram();
+  const adminClearLogs = useAppStore((s) => s.adminClearLogs);
+  const heartbeatPresence = useAppStore((s) => s.heartbeatPresence);
+  const showToast = useAppStore((s) => s.showToast);
+  const { haptic, isTelegramEnv } = useTelegram();
 
-  const [tab, setTab] = useState<'users' | 'logs' | 'settings'>('users');
+  const [tab, setTab] = useState<'users' | 'catalog' | 'logs' | 'settings'>('users');
+  const [userFilter, setUserFilter] = useState<'all' | 'online' | 'mods' | 'banned'>('all');
   const [search, setSearch] = useState('');
   const [banTargetId, setBanTargetId] = useState<number | null>(null);
   const [banReason, setBanReason] = useState('Нарушение правил площадки');
-  const [manualBanId, setManualBanId] = useState('');
-  const [announcementText, setAnnouncementText] = useState(rtAnnouncement.text || '');
+  const [manualId, setManualId] = useState('');
+  const [manualActionMode, setManualActionMode] = useState<'ban' | 'mod'>('ban');
+  const [logToneFilter, setLogToneFilter] = useState<'all' | ActivityLogEntry['tone']>('all');
+  const [logSearch, setLogSearch] = useState('');
+  const [announcementTextDraft, setAnnouncementTextDraft] = useState<string | null>(null);
+  const [announcementToneDraft, setAnnouncementToneDraft] = useState<
+    NonNullable<SystemAnnouncement['tone']> | null
+  >(null);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
+  const announcementText = announcementTextDraft ?? (rtAnnouncement.text || '');
+  const announcementTone = announcementToneDraft ?? (rtAnnouncement.tone || 'accent');
+
   useEffect(() => {
-    if (!open) return;
     const timer = setInterval(() => setNow(Date.now()), 10000);
     return () => clearInterval(timer);
-  }, [open]);
+  }, []);
 
-  useBackButton(open, () => setOpen(false));
+  // Combine tracked rtUsers AND any manually banned / roled IDs so none ever disappear from management
+  const mergedUsers = useMemo(() => {
+    const map = new Map<number, (typeof rtUsers)[number]>();
+    for (const u of Object.values(rtUsers)) {
+      map.set(u.tgId, u);
+    }
+    for (const b of Object.values(rtBans)) {
+      if (b.active && !map.has(b.tgId)) {
+        map.set(b.tgId, {
+          tgId: b.tgId,
+          accountId: `tg_${b.tgId}`,
+          name: `Пользователь #${b.tgId}`,
+          username: `id:${b.tgId}`,
+          avatarUrl: '',
+          city: 'Не в сети',
+          platform: 'Telegram',
+          cartCount: 0,
+          favoritesCount: 0,
+          bookingsCount: 0,
+          totalSpent: 0,
+          online: false,
+          lastSeenAt: 0,
+        });
+      }
+    }
+    for (const [idStr, role] of Object.entries(rtRoles)) {
+      const id = Number(idStr);
+      if (id && role !== 'user' && !map.has(id)) {
+        map.set(id, {
+          tgId: id,
+          accountId: `tg_${id}`,
+          name: id === SUPER_ADMIN_TG_ID ? 'Владелец Лапок' : `Модератор #${id}`,
+          username: `id:${id}`,
+          avatarUrl: '',
+          city: 'Москва',
+          platform: 'Telegram',
+          cartCount: 0,
+          favoritesCount: 0,
+          bookingsCount: 0,
+          totalSpent: 0,
+          online: false,
+          lastSeenAt: 0,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [rtUsers, rtBans, rtRoles]);
 
-  const isAllowed = activeTgId === SUPER_ADMIN_TG_ID || rtRoles[activeTgId] === 'admin';
+  const usersCounts = useMemo(() => {
+    let online = 0;
+    let mods = 0;
+    let banned = 0;
+    for (const u of mergedUsers) {
+      if (u.lastSeenAt > 0 && now - u.lastSeenAt < 65000) online += 1;
+      const role = u.tgId === SUPER_ADMIN_TG_ID ? 'admin' : (rtRoles[u.tgId] ?? 'user');
+      if (role === 'moderator' || role === 'admin') mods += 1;
+      if (rtBans[u.tgId]?.active) banned += 1;
+    }
+    return { all: mergedUsers.length, online, mods, banned };
+  }, [mergedUsers, now, rtRoles, rtBans]);
 
   const usersList = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return Object.values(rtUsers)
+    return mergedUsers
       .filter((u) => {
+        const isOnline = u.lastSeenAt > 0 && now - u.lastSeenAt < 65000;
+        const isBanned = Boolean(rtBans[u.tgId]?.active);
+        const role = u.tgId === SUPER_ADMIN_TG_ID ? 'admin' : (rtRoles[u.tgId] ?? 'user');
+
+        if (userFilter === 'online' && !isOnline) return false;
+        if (userFilter === 'mods' && role !== 'moderator' && role !== 'admin') return false;
+        if (userFilter === 'banned' && !isBanned) return false;
+
         if (!q) return true;
         return (
           String(u.tgId).includes(q) ||
@@ -70,14 +203,76 @@ export default function AdminPanelSheet() {
         );
       })
       .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
-  }, [rtUsers, search]);
+  }, [mergedUsers, search, userFilter, now, rtBans, rtRoles]);
 
-  if (!open || !isAllowed) return null;
+  const filteredLogs = useMemo(() => {
+    const q = logSearch.trim().toLowerCase();
+    return rtLogs.filter((l) => {
+      if (logToneFilter !== 'all' && l.tone !== logToneFilter) return false;
+      if (!q) return true;
+      return (
+        l.action.toLowerCase().includes(q) ||
+        l.detail.toLowerCase().includes(q) ||
+        l.userName.toLowerCase().includes(q) ||
+        String(l.tgId).includes(q)
+      );
+    });
+  }, [rtLogs, logToneFilter, logSearch]);
 
-  const allUsers = Object.values(rtUsers);
-  const onlineCount = allUsers.filter((u) => now - u.lastSeenAt < 65000).length;
-  const totalCartItems = allUsers.reduce((sum, u) => sum + (u.cartCount || 0), 0);
+  const catalogAnalytics = useMemo(() => {
+    const visible = catalogItems.filter((i) => i.status !== 'hidden').length;
+    const reserved = catalogItems.filter((i) => i.status === 'reserved').length;
+    const hidden = catalogItems.filter((i) => i.status === 'hidden').length;
+    const theBoys = catalogItems.filter((i) => i.collection === 'the_boys').length;
+    const jjk = catalogItems.filter((i) => i.collection === 'jjk').length;
+    const rick = catalogItems.filter((i) => i.collection === 'rick_morty').length;
+    const totalGmv = Object.values(rtUsers).reduce((sum, u) => sum + (u.totalSpent || 0), 0);
+    const totalBookings = Object.values(rtUsers).reduce(
+      (sum, u) => sum + (u.bookingsCount || 0),
+      0,
+    );
+    return { visible, reserved, hidden, theBoys, jjk, rick, totalGmv, totalBookings };
+  }, [catalogItems, rtUsers]);
+
+  const allSessionUsers = Object.values(rtUsers);
+  const onlineCount = allSessionUsers.filter((u) => now - u.lastSeenAt < 65000).length;
+  const totalCartItems = allSessionUsers.reduce((sum, u) => sum + (u.cartCount || 0), 0);
   const bannedCount = Object.values(rtBans).filter((b) => b.active).length;
+
+  const isLiveCloud = isSupabaseConfigured && isTelegramEnv;
+
+  const copyId = async (tgId: number) => {
+    try {
+      await navigator.clipboard?.writeText(String(tgId));
+      showToast(`ID ${tgId} скопирован`, 'info');
+    } catch {
+      showToast(`Telegram ID: ${tgId}`, 'info');
+    }
+  };
+
+  const handleManualAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetNum = Number(manualId.trim());
+    if (!targetNum || !Number.isInteger(targetNum) || targetNum <= 0) {
+      showToast('Введите корректный числовой Telegram ID', 'warning');
+      return;
+    }
+    if (targetNum === SUPER_ADMIN_TG_ID) {
+      showToast('Нельзя изменить статус супер-админа', 'warning');
+      return;
+    }
+    if (manualActionMode === 'ban') {
+      haptic.notification('warning');
+      await adminBanUser(targetNum, banReason.trim() || 'Нарушение правил площадки');
+    } else {
+      haptic.selection();
+      await adminSetRole(targetNum, 'moderator');
+    }
+    setManualId('');
+  };
+
+  const selectedToneStyle =
+    ANNOUNCEMENT_TONES.find((t) => t.id === announcementTone) ?? ANNOUNCEMENT_TONES[0]!;
 
   return (
     <div className="fixed inset-0 z-50 bg-lapki-bg flex flex-col max-w-[440px] mx-auto shadow-2xl">
@@ -99,72 +294,114 @@ export default function AdminPanelSheet() {
 
         <button
           type="button"
-          onClick={() => {
-            setOpen(false);
-            setModPanelOpen(true);
+          onClick={async () => {
+            setIsSyncing(true);
+            haptic.selection();
+            await heartbeatPresence();
+            setNow(Date.now());
+            setIsSyncing(false);
+            showToast('Данные обновлены', 'info');
           }}
-          className="px-2.5 py-1 rounded-full bg-lapki-accentSoft text-lapki-accent text-[11.5px] font-bold flex items-center gap-1 shrink-0"
+          aria-label="Обновить данные"
+          className="w-9 h-9 rounded-full bg-lapki-elevated flex items-center justify-center text-lapki-ink active:scale-95 transition-transform shrink-0"
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Модер</span>
+          <RefreshCw className={cn('w-4 h-4', isSyncing && 'animate-spin')} />
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-10 flex flex-col gap-4 no-scrollbar">
+      <div className="flex-1 overflow-y-auto px-4 pt-3 pb-10 flex flex-col gap-3.5 no-scrollbar">
         {/* Live Connection Pill */}
-        <div className="px-3.5 py-2 rounded-[18px] bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[12px] font-semibold text-lapki-ink">
+        <div className="px-3.5 py-2.5 rounded-[18px] bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Radio
               className={cn(
-                'w-4 h-4 animate-pulse',
-                isSupabaseConfigured ? 'text-lapki-emerald' : 'text-amber-500',
+                'w-4 h-4 shrink-0 animate-pulse',
+                isLiveCloud ? 'text-lapki-emerald' : 'text-amber-500',
               )}
             />
-            <span>
-              {isSupabaseConfigured
-                ? 'Supabase WebSocket Live'
-                : 'Local Realtime (BroadcastChannel)'}
-            </span>
+            <div className="min-w-0">
+              <div className="text-[12px] font-bold text-lapki-ink truncate">
+                {isLiveCloud
+                  ? 'Supabase WebSocket Live'
+                  : isSupabaseConfigured
+                    ? 'Web Preview (Local Broadcast)'
+                    : 'Local Realtime (BroadcastChannel)'}
+              </div>
+              <div className="text-[10.5px] text-lapki-muted truncate">
+                {isLiveCloud
+                  ? 'Изменения синхронизируются для всех пользователей'
+                  : 'Синхронизация между вкладками и профилями устройства'}
+              </div>
+            </div>
           </div>
-          <span className="text-[11px] font-bold text-lapki-muted price-numeral">
+          <span className="px-2 py-0.5 rounded-full bg-lapki-elevated text-[10.5px] font-bold text-lapki-ink price-numeral shrink-0">
             ID {activeTgId}
           </span>
         </div>
 
         {/* 4 KPI Metrics */}
         <div className="grid grid-cols-4 gap-2">
-          <div className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('users');
+              setUserFilter('online');
+            }}
+            className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08] active:scale-95 transition-transform"
+          >
             <div className="text-[17px] font-extrabold text-lapki-emerald price-numeral">
               {onlineCount}
             </div>
             <div className="text-[10.5px] text-lapki-muted font-medium">Онлайн</div>
-          </div>
-          <div className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08]">
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTab('users');
+              setUserFilter('all');
+            }}
+            className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08] active:scale-95 transition-transform"
+          >
             <div className="text-[17px] font-extrabold text-lapki-ink price-numeral">
-              {allUsers.length}
+              {mergedUsers.length}
             </div>
             <div className="text-[10.5px] text-lapki-muted font-medium">Юзеров</div>
-          </div>
-          <div className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08]">
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('catalog')}
+            className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08] active:scale-95 transition-transform"
+          >
             <div className="text-[17px] font-extrabold text-lapki-accent price-numeral">
               {totalCartItems}
             </div>
             <div className="text-[10.5px] text-lapki-muted font-medium">В корз.</div>
-          </div>
-          <div className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08]">
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTab('users');
+              setUserFilter('banned');
+            }}
+            className="rounded-[18px] bg-lapki-card p-2.5 text-center border border-black/[0.04] dark:border-white/[0.08] active:scale-95 transition-transform"
+          >
             <div className="text-[17px] font-extrabold text-red-500 price-numeral">
               {bannedCount}
             </div>
             <div className="text-[10.5px] text-lapki-muted font-medium">В бане</div>
-          </div>
+          </button>
         </div>
 
-        {/* Section Tabs */}
-        <div className="p-1 rounded-full bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex gap-1">
+        {/* 4 Section Tabs */}
+        <div className="p-1 rounded-full bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] grid grid-cols-4 gap-1">
           {(
             [
-              { id: 'users', label: 'Пользователи', icon: Users },
-              { id: 'logs', label: 'Логи Live', icon: Activity },
+              { id: 'users', label: 'Юзеры', icon: Users },
+              { id: 'catalog', label: 'Товары', icon: Package },
+              { id: 'logs', label: 'Логи', icon: Activity },
               { id: 'settings', label: 'Витрина', icon: Megaphone },
             ] as const
           ).map((t) => {
@@ -174,14 +411,17 @@ export default function AdminPanelSheet() {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => {
+                  haptic.selection();
+                  setTab(t.id);
+                }}
                 className={cn(
-                  'flex-1 py-2 rounded-full text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-all',
+                  'py-2 rounded-full text-[11.5px] font-bold flex items-center justify-center gap-1 transition-all',
                   active ? 'bg-lapki-accent text-white shadow-sm' : 'text-lapki-muted',
                 )}
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.label}</span>
               </button>
             );
           })}
@@ -199,219 +439,392 @@ export default function AdminPanelSheet() {
                 placeholder="Поиск по ID, имени, @username, городу..."
                 className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="w-6 h-6 rounded-full bg-lapki-elevated flex items-center justify-center text-lapki-muted shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
-            {/* Quick Manual Ban by Telegram ID */}
+            {/* User Filter Chips */}
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {(
+                [
+                  { id: 'all', label: `Все (${usersCounts.all})` },
+                  { id: 'online', label: `Онлайн (${usersCounts.online})` },
+                  { id: 'mods', label: `Команда (${usersCounts.mods})` },
+                  { id: 'banned', label: `Забанены (${usersCounts.banned})` },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setUserFilter(chip.id)}
+                  className={cn(
+                    'shrink-0 px-3 py-1.5 rounded-full text-[11.5px] font-bold transition-all',
+                    userFilter === chip.id
+                      ? 'bg-lapki-ink text-lapki-card dark:bg-white dark:text-black'
+                      : 'bg-lapki-card text-lapki-muted border border-black/[0.04] dark:border-white/[0.08]',
+                  )}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Quick Action by Telegram ID (Ban OR Appoint Moderator) */}
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const targetNum = Number(manualBanId.trim());
-                if (!targetNum) return;
-                haptic.notification('warning');
-                void adminBanUser(targetNum, banReason);
-                setManualBanId('');
-              }}
-              className="rounded-[20px] bg-lapki-card p-3 border border-black/[0.04] dark:border-white/[0.08] flex items-center gap-2"
+              onSubmit={handleManualAction}
+              className="rounded-[22px] bg-lapki-card p-3.5 border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-2.5"
             >
-              <input
-                type="number"
-                value={manualBanId}
-                onChange={(e) => setManualBanId(e.target.value)}
-                placeholder="Быстрый бан по Telegram ID..."
-                className="flex-1 bg-lapki-elevated px-3 py-2 rounded-xl text-[13px] text-lapki-ink price-numeral outline-none"
-              />
-              <button
-                type="submit"
-                className="px-3.5 py-2 rounded-xl bg-red-500 text-white text-[12.5px] font-bold shrink-0"
-              >
-                Забанить
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-lapki-ink">
+                  Быстрое действие по Telegram ID
+                </span>
+                <div className="p-0.5 rounded-full bg-lapki-elevated flex gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setManualActionMode('ban')}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-[10.5px] font-bold',
+                      manualActionMode === 'ban'
+                        ? 'bg-red-500 text-white'
+                        : 'text-lapki-muted',
+                    )}
+                  >
+                    Бан
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualActionMode('mod')}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-[10.5px] font-bold',
+                      manualActionMode === 'mod'
+                        ? 'bg-lapki-azure text-white'
+                        : 'text-lapki-muted',
+                    )}
+                  >
+                    Модер
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={manualId}
+                  onChange={(e) => setManualId(e.target.value)}
+                  placeholder="Введите Telegram ID..."
+                  className="flex-1 bg-lapki-elevated px-3 py-2 rounded-xl text-[13px] text-lapki-ink price-numeral outline-none"
+                />
+                <button
+                  type="submit"
+                  className={cn(
+                    'px-3.5 py-2 rounded-xl text-white text-[12.5px] font-bold shrink-0 flex items-center gap-1',
+                    manualActionMode === 'ban' ? 'bg-red-500' : 'bg-lapki-azure',
+                  )}
+                >
+                  {manualActionMode === 'ban' ? (
+                    <>
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Забанить</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Назначить</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {manualActionMode === 'ban' && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap gap-1">
+                    {BAN_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setBanReason(preset)}
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-[10.5px] font-semibold',
+                          banReason === preset
+                            ? 'bg-red-500/15 text-red-500'
+                            : 'bg-lapki-elevated text-lapki-muted',
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={banReason}
+                    onChange={(e) => setBanReason(e.target.value)}
+                    placeholder="Причина блокировки..."
+                    className="w-full px-3 py-1.5 rounded-xl bg-lapki-elevated text-[12px] text-lapki-ink outline-none"
+                  />
+                </div>
+              )}
             </form>
 
             {/* Users List */}
-            <div className="flex flex-col gap-2.5">
-              {usersList.map((u) => {
-                const isOnline = now - u.lastSeenAt < 65000;
-                const isBanned = Boolean(rtBans[u.tgId]?.active);
-                const userRole =
-                  u.tgId === SUPER_ADMIN_TG_ID ? 'admin' : (rtRoles[u.tgId] ?? 'user');
-                const isSelfOwner = u.tgId === SUPER_ADMIN_TG_ID;
+            {usersList.length === 0 ? (
+              <div className="p-6 rounded-[22px] bg-lapki-card text-center text-[13px] text-lapki-muted border border-black/[0.04] dark:border-white/[0.08]">
+                Пользователи по фильтру не найдены
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {usersList.map((u) => {
+                  const isOnline = u.lastSeenAt > 0 && now - u.lastSeenAt < 65000;
+                  const isBanned = Boolean(rtBans[u.tgId]?.active);
+                  const userRole =
+                    u.tgId === SUPER_ADMIN_TG_ID ? 'admin' : (rtRoles[u.tgId] ?? 'user');
+                  const isSelfOwner = u.tgId === SUPER_ADMIN_TG_ID;
 
-                return (
-                  <div
-                    key={u.tgId}
-                    className={cn(
-                      'rounded-[22px] bg-lapki-card p-3.5 border shadow-sm flex flex-col gap-2.5',
-                      isBanned
-                        ? 'border-red-500/40 bg-red-500/[0.04]'
-                        : 'border-black/[0.04] dark:border-white/[0.08]',
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="relative shrink-0">
-                          <Avatar src={u.avatarUrl} name={u.name} className="w-11 h-11" />
-                          <span
-                            className={cn(
-                              'absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-lapki-card',
-                              isBanned
-                                ? 'bg-red-500'
-                                : isOnline
-                                  ? 'bg-lapki-emerald'
-                                  : 'bg-lapki-subtle',
-                            )}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[14.5px] font-bold text-lapki-ink truncate">
-                              {u.name}
-                            </span>
-                            {userRole === 'admin' && (
-                              <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-bold">
-                                ADMIN
+                  return (
+                    <div
+                      key={u.tgId}
+                      className={cn(
+                        'rounded-[22px] bg-lapki-card p-3.5 border shadow-sm flex flex-col gap-2.5',
+                        isBanned
+                          ? 'border-red-500/40 bg-red-500/[0.04]'
+                          : 'border-black/[0.04] dark:border-white/[0.08]',
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="relative shrink-0">
+                            <Avatar src={u.avatarUrl} name={u.name} className="w-11 h-11" />
+                            <span
+                              className={cn(
+                                'absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-lapki-card',
+                                isBanned
+                                  ? 'bg-red-500'
+                                  : isOnline
+                                    ? 'bg-lapki-emerald'
+                                    : 'bg-lapki-subtle',
+                              )}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[14.5px] font-bold text-lapki-ink truncate">
+                                {u.name}
                               </span>
-                            )}
-                            {userRole === 'moderator' && (
-                              <span className="px-1.5 py-0.5 rounded bg-lapki-accentSoft text-lapki-accent text-[10px] font-bold">
-                                MODER
+                              {userRole === 'admin' && (
+                                <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-bold">
+                                  ADMIN
+                                </span>
+                              )}
+                              {userRole === 'moderator' && (
+                                <span className="px-1.5 py-0.5 rounded bg-lapki-accentSoft text-lapki-accent text-[10px] font-bold">
+                                  MODER
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void copyId(u.tgId)}
+                              className="text-[12px] text-lapki-muted truncate price-numeral flex items-center gap-1 hover:text-lapki-ink"
+                            >
+                              <span>
+                                {u.username} • ID {u.tgId}
                               </span>
-                            )}
+                              <Copy className="w-3 h-3 opacity-60 shrink-0" />
+                            </button>
+                            <div className="text-[11px] text-lapki-subtle mt-0.5">
+                              {u.city} • {u.platform} •{' '}
+                              {isOnline
+                                ? 'В сети'
+                                : u.lastSeenAt > 0
+                                  ? formatRelativeTime(u.lastSeenAt)
+                                  : 'Офлайн'}
+                            </div>
                           </div>
-                          <div className="text-[12px] text-lapki-muted truncate price-numeral">
-                            {u.username} • ID {u.tgId}
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="text-[12px] font-bold text-lapki-ink price-numeral">
+                            Корзина: {u.cartCount}
                           </div>
-                          <div className="text-[11px] text-lapki-subtle mt-0.5">
-                            {u.city} • {u.platform} •{' '}
-                            {isOnline ? 'В сети' : formatRelativeTime(u.lastSeenAt)}
+                          <div className="text-[11px] text-lapki-muted price-numeral">
+                            Броней: {u.bookingsCount} • Избр: {u.favoritesCount}
                           </div>
+                          {u.totalSpent > 0 && (
+                            <div className="text-[11px] font-semibold text-lapki-emerald price-numeral">
+                              {formatPrice(u.totalSpent)}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <div className="text-[12px] font-bold text-lapki-ink price-numeral">
-                          Корзина: {u.cartCount}
+                      {isBanned && (
+                        <div className="px-3 py-1.5 rounded-xl bg-red-500/10 text-red-500 text-[11.5px] font-semibold">
+                          Забанен: {rtBans[u.tgId]?.reason}
                         </div>
-                        <div className="text-[11px] text-lapki-muted price-numeral">
-                          Броней: {u.bookingsCount}
-                        </div>
-                        {u.totalSpent > 0 && (
-                          <div className="text-[11px] font-semibold text-lapki-emerald price-numeral">
-                            {formatPrice(u.totalSpent)}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                      )}
 
-                    {isBanned && (
-                      <div className="px-3 py-1.5 rounded-xl bg-red-500/10 text-red-500 text-[11.5px] font-semibold">
-                        Забанен: {rtBans[u.tgId]?.reason}
-                      </div>
-                    )}
+                      {!isSelfOwner && (
+                        <div className="flex items-center gap-2 pt-1 border-t border-black/[0.05] dark:border-white/[0.08]">
+                          {isBanned ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic.notification('success');
+                                void adminUnbanUser(u.tgId);
+                              }}
+                              className="flex-1 py-2 rounded-full bg-lapki-emeraldSoft text-lapki-emerald text-[12px] font-bold flex items-center justify-center gap-1"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Разбанить</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setBanTargetId(banTargetId === u.tgId ? null : u.tgId)}
+                              className="flex-1 py-2 rounded-full bg-red-500/12 text-red-500 text-[12px] font-bold flex items-center justify-center gap-1"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              <span>Забанить</span>
+                            </button>
+                          )}
 
-                    {!isSelfOwner && (
-                      <div className="flex items-center gap-2 pt-1 border-t border-black/[0.05] dark:border-white/[0.08]">
-                        {isBanned ? (
                           <button
                             type="button"
                             onClick={() => {
-                              haptic.notification('success');
-                              void adminUnbanUser(u.tgId);
+                              haptic.selection();
+                              void adminSetRole(
+                                u.tgId,
+                                userRole === 'moderator' ? 'user' : 'moderator',
+                              );
                             }}
-                            className="flex-1 py-2 rounded-full bg-lapki-emeraldSoft text-lapki-emerald text-[12px] font-bold flex items-center justify-center gap-1"
+                            className={cn(
+                              'flex-1 py-2 rounded-full text-[12px] font-bold flex items-center justify-center gap-1',
+                              userRole === 'moderator'
+                                ? 'bg-lapki-elevated text-lapki-ink'
+                                : 'bg-lapki-azureSoft text-lapki-azure',
+                            )}
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Разбанить</span>
+                            <UserCog className="w-3.5 h-3.5" />
+                            <span>
+                              {userRole === 'moderator' ? 'Снять модера' : 'Сделать модером'}
+                            </span>
                           </button>
-                        ) : (
+                        </div>
+                      )}
+
+                      {banTargetId === u.tgId && (
+                        <div className="p-2.5 rounded-2xl bg-lapki-elevated flex flex-col gap-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {BAN_PRESETS.map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setBanReason(preset)}
+                                className={cn(
+                                  'px-2.5 py-1 rounded-full text-[11px] font-semibold',
+                                  banReason === preset
+                                    ? 'bg-red-500 text-white'
+                                    : 'bg-lapki-card text-lapki-muted',
+                                )}
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
+                          <input
+                            type="text"
+                            value={banReason}
+                            onChange={(e) => setBanReason(e.target.value)}
+                            placeholder="Причина блокировки..."
+                            className="w-full px-3 py-2 rounded-xl bg-lapki-card text-[12.5px] text-lapki-ink outline-none"
+                          />
                           <button
                             type="button"
-                            onClick={() => setBanTargetId(banTargetId === u.tgId ? null : u.tgId)}
-                            className="flex-1 py-2 rounded-full bg-red-500/12 text-red-500 text-[12px] font-bold flex items-center justify-center gap-1"
+                            onClick={() => {
+                              haptic.notification('warning');
+                              void adminBanUser(u.tgId, banReason);
+                              setBanTargetId(null);
+                            }}
+                            className="w-full py-2 rounded-full bg-red-500 text-white text-[12.5px] font-bold"
                           >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Забанить</span>
+                            Подтвердить бан (мгновенно)
                           </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            haptic.selection();
-                            void adminSetRole(
-                              u.tgId,
-                              userRole === 'moderator' ? 'user' : 'moderator',
-                            );
-                          }}
-                          className={cn(
-                            'flex-1 py-2 rounded-full text-[12px] font-bold flex items-center justify-center gap-1',
-                            userRole === 'moderator'
-                              ? 'bg-lapki-elevated text-lapki-ink'
-                              : 'bg-lapki-azureSoft text-lapki-azure',
-                          )}
-                        >
-                          <UserCog className="w-3.5 h-3.5" />
-                          <span>
-                            {userRole === 'moderator' ? 'Снять модера' : 'Сделать модером'}
-                          </span>
-                        </button>
-                      </div>
-                    )}
-
-                    {banTargetId === u.tgId && (
-                      <div className="p-2.5 rounded-2xl bg-lapki-elevated flex flex-col gap-2">
-                        <div className="flex flex-wrap gap-1.5">
-                          {BAN_PRESETS.map((preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setBanReason(preset)}
-                              className={cn(
-                                'px-2.5 py-1 rounded-full text-[11px] font-semibold',
-                                banReason === preset
-                                  ? 'bg-red-500 text-white'
-                                  : 'bg-lapki-card text-lapki-muted',
-                              )}
-                            >
-                              {preset}
-                            </button>
-                          ))}
                         </div>
-                        <input
-                          type="text"
-                          value={banReason}
-                          onChange={(e) => setBanReason(e.target.value)}
-                          placeholder="Причина блокировки..."
-                          className="w-full px-3 py-2 rounded-xl bg-lapki-card text-[12.5px] text-lapki-ink outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            haptic.notification('warning');
-                            void adminBanUser(u.tgId, banReason);
-                            setBanTargetId(null);
-                          }}
-                          className="w-full py-2 rounded-full bg-red-500 text-white text-[12.5px] font-bold"
-                        >
-                          Подтвердить бан (мгновенно)
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
 
+        {tab === 'catalog' && <CatalogModerationView />}
+
         {tab === 'logs' && (
-          <div className="flex flex-col gap-2">
-            {rtLogs.length === 0 ? (
-              <div className="p-6 rounded-[22px] bg-lapki-card text-center text-[13px] text-lapki-muted">
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center gap-2">
+              <div className="flex-1 rounded-[18px] bg-lapki-card px-3 py-2 border border-black/[0.05] dark:border-white/[0.1] flex items-center gap-2">
+                <Search className="w-4 h-4 text-lapki-muted shrink-0" />
+                <input
+                  type="text"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Фильтр по событию или юзеру..."
+                  className="w-full bg-transparent text-[13px] text-lapki-ink outline-none"
+                />
+              </div>
+              {!isLiveCloud && rtLogs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void adminClearLogs()}
+                  aria-label="Очистить логи"
+                  className="px-3 py-2 rounded-[18px] bg-red-500/12 text-red-500 text-[12px] font-bold flex items-center gap-1 shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Очистить</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {(
+                [
+                  { id: 'all', label: 'Все' },
+                  { id: 'success', label: 'Успех' },
+                  { id: 'warning', label: 'Правки' },
+                  { id: 'danger', label: 'Баны/Удаления' },
+                  { id: 'info', label: 'Инфо' },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setLogToneFilter(chip.id)}
+                  className={cn(
+                    'shrink-0 px-3 py-1.5 rounded-full text-[11.5px] font-bold',
+                    logToneFilter === chip.id
+                      ? 'bg-lapki-ink text-lapki-card dark:bg-white dark:text-black'
+                      : 'bg-lapki-card text-lapki-muted border border-black/[0.04] dark:border-white/[0.08]',
+                  )}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredLogs.length === 0 ? (
+              <div className="p-6 rounded-[22px] bg-lapki-card text-center text-[13px] text-lapki-muted border border-black/[0.04] dark:border-white/[0.08]">
                 События появятся здесь в реальном времени.
               </div>
             ) : (
-              rtLogs.map((log) => (
+              filteredLogs.map((log) => (
                 <div
                   key={log.id}
                   className="p-3 rounded-[18px] bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex items-start justify-between gap-2"
@@ -449,39 +862,177 @@ export default function AdminPanelSheet() {
         )}
 
         {tab === 'settings' && (
-          <div className="rounded-[24px] bg-lapki-card p-4 border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <Megaphone className="w-5 h-5 text-lapki-accent" />
-              <h2 className="text-[16px] font-bold text-lapki-ink">
-                Глобальное объявление на витрине
-              </h2>
+          <div className="flex flex-col gap-3.5">
+            {/* Storefront Analytics Summary */}
+            <div className="rounded-[24px] bg-lapki-card p-4 border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-lapki-azure" />
+                  <h2 className="text-[15.5px] font-bold text-lapki-ink">Аналитика витрины</h2>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-lapki-emeraldSoft text-lapki-emerald text-[11px] font-bold price-numeral">
+                  {formatPrice(catalogAnalytics.totalGmv)} эскроу
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="p-2.5 rounded-2xl bg-lapki-elevated text-center">
+                  <div className="text-[15px] font-extrabold text-lapki-ink price-numeral">
+                    {catalogAnalytics.visible}
+                  </div>
+                  <div className="text-[10.5px] text-lapki-muted">На витрине</div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-lapki-elevated text-center">
+                  <div className="text-[15px] font-extrabold text-amber-500 price-numeral">
+                    {catalogAnalytics.reserved}
+                  </div>
+                  <div className="text-[10.5px] text-lapki-muted">В резерве</div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-lapki-elevated text-center">
+                  <div className="text-[15px] font-extrabold text-lapki-azure price-numeral">
+                    {catalogAnalytics.totalBookings}
+                  </div>
+                  <div className="text-[10.5px] text-lapki-muted">Всего броней</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                <span className="px-2.5 py-1 rounded-full bg-lapki-accentSoft text-lapki-accent">
+                  Пацаны: {catalogAnalytics.theBoys}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-lapki-azureSoft text-lapki-azure">
+                  Магическая битва: {catalogAnalytics.jjk}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-lapki-emeraldSoft text-lapki-emerald">
+                  Рик и Морти: {catalogAnalytics.rick}
+                </span>
+                {catalogAnalytics.hidden > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-lapki-elevated text-lapki-muted">
+                    Скрыто: {catalogAnalytics.hidden}
+                  </span>
+                )}
+              </div>
             </div>
-            <p className="text-[12.5px] text-lapki-muted">
-              Мгновенно появится на главном экране у всех пользователей.
-            </p>
-            <textarea
-              rows={3}
-              value={announcementText}
-              onChange={(e) => setAnnouncementText(e.target.value)}
-              placeholder="Например: Скидка 15% на всех хомячков Семёрки сегодня!"
-              className="w-full p-3 rounded-2xl bg-lapki-elevated text-[13.5px] text-lapki-ink outline-none resize-none"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => void adminSetAnnouncement(announcementText, true)}
-                className="py-2.5 rounded-full bg-lapki-accent text-white text-[13px] font-bold flex items-center justify-center gap-1.5"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Опубликовать</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void adminSetAnnouncement('', false)}
-                className="py-2.5 rounded-full bg-lapki-elevated text-lapki-ink text-[13px] font-semibold"
-              >
-                Скрыть баннер
-              </button>
+
+            {/* Announcement Banner Controls */}
+            <div className="rounded-[24px] bg-lapki-card p-4 border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Megaphone className="w-5 h-5 text-lapki-accent" />
+                  <h2 className="text-[15.5px] font-bold text-lapki-ink">
+                    Глобальное объявление
+                  </h2>
+                </div>
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-full text-[10.5px] font-bold',
+                    rtAnnouncement.active
+                      ? 'bg-lapki-emeraldSoft text-lapki-emerald'
+                      : 'bg-lapki-elevated text-lapki-muted',
+                  )}
+                >
+                  {rtAnnouncement.active ? 'Активно' : 'Скрыто'}
+                </span>
+              </div>
+
+              {/* Tone Selector */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {ANNOUNCEMENT_TONES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setAnnouncementToneDraft(t.id)}
+                    className={cn(
+                      'py-1.5 px-1 rounded-xl text-[11px] font-bold border transition-all',
+                      announcementTone === t.id
+                        ? 'border-lapki-accent bg-lapki-accentSoft text-lapki-accent'
+                        : 'border-transparent bg-lapki-elevated text-lapki-muted',
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                value={announcementText}
+                onChange={(e) => setAnnouncementTextDraft(e.target.value)}
+                placeholder="Например: Скидка 15% на всю коллекцию Магическая битва и Пацаны!"
+                className="w-full p-3 rounded-2xl bg-lapki-elevated text-[13.5px] text-lapki-ink outline-none resize-none"
+              />
+
+              {/* Quick Templates */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-semibold text-lapki-muted flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-lapki-accent" />
+                  Быстрые шаблоны
+                </span>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                  {ANNOUNCEMENT_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      onClick={() => setAnnouncementTextDraft(tpl)}
+                      className="shrink-0 max-w-[230px] truncate px-3 py-1.5 rounded-full bg-lapki-elevated text-[11.5px] font-medium text-lapki-ink hover:bg-lapki-soft"
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Live Preview */}
+              {announcementText.trim() && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10.5px] font-semibold text-lapki-muted">
+                    Предпросмотр на витрине:
+                  </span>
+                  <div
+                    className={cn(
+                      'rounded-[18px] px-3.5 py-2.5 flex items-center gap-2.5 shadow-sm',
+                      selectedToneStyle.previewClass,
+                    )}
+                  >
+                    <Megaphone className="w-4 h-4 shrink-0" />
+                    <span className="text-[12.5px] font-semibold leading-snug">
+                      {announcementText}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!announcementText.trim()) {
+                      showToast('Введите текст объявления', 'warning');
+                      return;
+                    }
+                    haptic.notification('success');
+                    void adminSetAnnouncement(announcementText.trim(), true, announcementTone);
+                    setAnnouncementTextDraft(null);
+                    setAnnouncementToneDraft(null);
+                  }}
+                  className="py-2.5 rounded-full bg-lapki-accent text-white text-[13px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Опубликовать</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic.selection();
+                    void adminSetAnnouncement('', false, announcementTone);
+                    setAnnouncementTextDraft(null);
+                    setAnnouncementToneDraft(null);
+                  }}
+                  className="py-2.5 rounded-full bg-lapki-elevated text-lapki-ink text-[13px] font-semibold active:scale-95 transition-transform"
+                >
+                  Скрыть баннер
+                </button>
+              </div>
             </div>
           </div>
         )}

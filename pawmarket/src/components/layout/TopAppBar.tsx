@@ -51,11 +51,11 @@ export default function TopAppBar({
 
   return (
     <header className="sticky top-0 z-40 pt-safe glass-bar">
-      <div className="h-14 max-w-[440px] mx-auto px-4 flex items-center justify-between gap-2">
+      <div className="h-14 max-w-[440px] mx-auto px-3.5 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={handleLeftClick}
-          className="min-h-[44px] min-w-[68px] -ml-1.5 px-1.5 flex items-center gap-0.5 text-[15px] font-medium text-lapki-azure active:opacity-65 transition-opacity"
+          className="min-h-[44px] min-w-[62px] -ml-1 px-1 flex items-center gap-0.5 text-[14.5px] font-medium text-lapki-azure active:opacity-65 transition-opacity shrink-0"
         >
           {showBack ? (
             <>
@@ -67,17 +67,17 @@ export default function TopAppBar({
           )}
         </button>
 
-        <div className="flex items-center justify-center gap-1.5 min-w-0">
-          <span className="text-[16px] font-bold tracking-tight text-lapki-ink truncate">
+        <div className="flex items-center justify-center gap-1 min-w-0 flex-1">
+          <span className="text-[15.5px] font-bold tracking-tight text-lapki-ink truncate">
             {title}
           </span>
           <BadgeCheck
-            className="w-[17px] h-[17px] shrink-0 text-lapki-emerald"
+            className="w-[16px] h-[16px] shrink-0 text-lapki-emerald"
             strokeWidth={2.2}
           />
         </div>
 
-        <div className="min-w-[68px] flex items-center justify-end gap-1.5">
+        <div className="flex items-center justify-end gap-1 shrink-0">
           {isAdmin && (
             <button
               type="button"

@@ -8,12 +8,29 @@ import { pluralizePets } from '../../utils/format';
 
 const POPULAR_BREEDS = [
   {
+    key: 'Магическая битва',
+    title: 'Магическая битва (JJK)',
+    care: 'Авторский костюм + стандартный уход за питомцем',
+    difficulty: 'Подходит новичкам',
+    group: 'all' as const,
+    collection: 'jjk' as const,
+    image: './pets/cat-gojo.jpg',
+  },
+  {
     key: 'Сирийский хомяк',
     title: 'Хомячки «Семёрка»',
     care: 'Минимальный, домик + тихое колесо',
     difficulty: 'Идеален для новичков',
     group: 'other' as const,
     image: './pets/hamster-homelander.jpg',
+  },
+  {
+    key: 'Био-огурец',
+    title: 'Огурчик Рик C-137',
+    care: 'Террариум с подсветкой, без выгула',
+    difficulty: 'Для опытных',
+    group: 'other' as const,
+    image: './pets/exotic-picklerick.jpg',
   },
   {
     key: 'Стиль Бутчера',
@@ -73,12 +90,18 @@ export default function BreedParamsSheet() {
 
   if (!open) return null;
 
-  const activeBreed =
-    POPULAR_BREEDS.find((b) => filters.selectedBreed === b.key) ?? POPULAR_BREEDS[0]!;
+  const visibleCount = catalogItems.filter((p) => p.status !== 'hidden').length;
+
+  const activeBreed = POPULAR_BREEDS.find((b) => filters.selectedBreed === b.key) ?? null;
 
   const matchedPets = catalogItems.filter((p) => {
     if (p.status === 'hidden') return false;
-    if (filters.selectedBreed && !p.breed.toLowerCase().includes(filters.selectedBreed.toLowerCase())) {
+    if (filters.selectedBreed === 'Магическая битва') {
+      if (p.collection !== 'jjk') return false;
+    } else if (
+      filters.selectedBreed &&
+      !p.breed.toLowerCase().includes(filters.selectedBreed.toLowerCase())
+    ) {
       return false;
     }
     if (filters.size !== 'any' && p.size !== filters.size) return false;
@@ -140,10 +163,12 @@ export default function BreedParamsSheet() {
             <span className="text-[16px] font-bold text-lapki-ink">Популярные направления</span>
             <button
               type="button"
-              onClick={() => updateFilters({ selectedBreed: null, categoryGroup: 'all' })}
+              onClick={() =>
+                updateFilters({ selectedBreed: null, categoryGroup: 'all', collection: 'all' })
+              }
               className="text-[13px] font-semibold text-lapki-accent"
             >
-              Все ({catalogItems.length})
+              Все ({visibleCount})
             </button>
           </div>
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-1">
@@ -155,10 +180,19 @@ export default function BreedParamsSheet() {
                   type="button"
                   onClick={() => {
                     haptic.selection();
-                    updateFilters({
-                      selectedBreed: selected ? null : b.key,
-                      categoryGroup: selected ? 'all' : b.group,
-                    });
+                    if ('collection' in b && b.collection) {
+                      updateFilters({
+                        selectedBreed: selected ? null : b.key,
+                        categoryGroup: 'all',
+                        collection: selected ? 'all' : b.collection,
+                      });
+                    } else {
+                      updateFilters({
+                        selectedBreed: selected ? null : b.key,
+                        categoryGroup: selected ? 'all' : b.group,
+                        collection: 'all',
+                      });
+                    }
                   }}
                   className={cn(
                     'shrink-0 w-32 rounded-[22px] p-1.5 flex flex-col gap-2 text-left transition-all active:scale-95',
@@ -326,28 +360,30 @@ export default function BreedParamsSheet() {
         </div>
 
         {/* About Breed Card */}
-        <section className="rounded-[24px] p-4 bg-lapki-card border border-black/[0.04] dark:border-white/[0.1] shadow-glass-card flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Info className="w-5 h-5 text-lapki-accent shrink-0" />
-            <h3 className="text-[15px] font-bold text-lapki-ink">О выборе: {activeBreed.title}</h3>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-lapki-muted">Уход</span>
-              <span className="text-[13px] font-medium text-lapki-ink leading-snug">
-                {activeBreed.care}
-              </span>
+        {activeBreed && (
+          <section className="rounded-[24px] p-4 bg-lapki-card border border-black/[0.04] dark:border-white/[0.1] shadow-glass-card flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Info className="w-5 h-5 text-lapki-accent shrink-0" />
+              <h3 className="text-[15px] font-bold text-lapki-ink">О выборе: {activeBreed.title}</h3>
             </div>
-            <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-lapki-muted">
-                Сложность содержания
-              </span>
-              <span className="text-[13px] font-medium text-lapki-ink leading-snug">
-                {activeBreed.difficulty}
-              </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-lapki-muted">Уход</span>
+                <span className="text-[13px] font-medium text-lapki-ink leading-snug">
+                  {activeBreed.care}
+                </span>
+              </div>
+              <div className="rounded-[18px] p-3 bg-lapki-elevated flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-lapki-muted">
+                  Сложность содержания
+                </span>
+                <span className="text-[13px] font-medium text-lapki-ink leading-snug">
+                  {activeBreed.difficulty}
+                </span>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </div>
 
       {/* Bottom Sticky Apply Bar */}

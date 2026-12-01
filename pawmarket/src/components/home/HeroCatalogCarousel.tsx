@@ -42,6 +42,37 @@ export default function HeroCatalogCarousel({
   }, [items]);
 
   const count = slides.length;
+  if (count === 0) return null;
+
+  return (
+    <HeroCatalogCarouselInner
+      key={count > 1 ? 'multi' : 'single'}
+      slides={slides}
+      favoritePetIds={favoritePetIds}
+      cartPetIds={cartPetIds}
+      onToggleFavorite={onToggleFavorite}
+      onAddToCart={onAddToCart}
+      onOpenPet={onOpenPet}
+    />
+  );
+}
+
+function HeroCatalogCarouselInner({
+  slides,
+  favoritePetIds,
+  cartPetIds,
+  onToggleFavorite,
+  onAddToCart,
+  onOpenPet,
+}: {
+  slides: PetItem[];
+  favoritePetIds: string[];
+  cartPetIds: string[];
+  onToggleFavorite: (id: string) => void;
+  onAddToCart: (id: string) => void;
+  onOpenPet: (id: string) => void;
+}) {
+  const count = slides.length;
   // Circular buffer: [last, ...slides, first] -> real slides live at indices 1..count
   const extendedSlides = useMemo(() => {
     if (count <= 1) return slides;
@@ -190,7 +221,7 @@ export default function HeroCatalogCarousel({
       onPointerMove={onPointerMove}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
-      className="relative aspect-[16/11.5] w-full rounded-[30px] overflow-hidden bg-lapki-elevated shadow-glass-card select-none touch-pan-y"
+      className="relative aspect-[1/0.92] w-full rounded-[30px] overflow-hidden bg-lapki-elevated shadow-glass-card select-none touch-pan-y"
     >
       {/* Seamless Infinite Track */}
       <div
@@ -235,15 +266,21 @@ export default function HeroCatalogCarousel({
                   <div className="px-3 py-1.5 rounded-full bg-white/92 dark:bg-black/70 shadow-sm flex items-center gap-1.5 backdrop-blur-md">
                     {pet.collection === 'the_boys' ? (
                       <Flame className="w-3.5 h-3.5 text-lapki-accent fill-lapki-accent" />
+                    ) : pet.collection === 'jjk' || pet.collection === 'rick_morty' ? (
+                      <Sparkles className="w-3.5 h-3.5 text-lapki-azure" />
                     ) : (
                       <Star className="w-3.5 h-3.5 text-lapki-accent fill-lapki-accent" />
                     )}
                     <span className="text-[11px] font-bold tracking-wider uppercase text-lapki-ink truncate">
                       {pet.collection === 'the_boys'
                         ? 'Пацаны • Семёрка'
-                        : pet.isFeatured
-                          ? 'Выбор витрины'
-                          : pet.categoryLabel}
+                        : pet.collection === 'jjk'
+                          ? 'Магическая битва'
+                          : pet.collection === 'rick_morty'
+                            ? 'Рик и Морти'
+                            : pet.isFeatured
+                              ? 'Выбор витрины'
+                              : pet.categoryLabel}
                     </span>
                   </div>
 
@@ -262,6 +299,7 @@ export default function HeroCatalogCarousel({
                   )}
                   <button
                     type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleFavorite(pet.id);
@@ -309,13 +347,15 @@ export default function HeroCatalogCarousel({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    disabled={pet.status === 'reserved'}
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       onAddToCart(pet.id);
                     }}
                     aria-label="В корзину"
                     className={cn(
-                      'h-10 px-3 rounded-full font-bold text-[12px] flex items-center gap-1 active:scale-95 transition-transform',
+                      'h-10 px-3 rounded-full font-bold text-[12px] flex items-center gap-1 active:scale-95 transition-transform disabled:opacity-50',
                       inCart
                         ? 'bg-lapki-emerald text-white'
                         : 'bg-lapki-elevated text-lapki-ink border border-black/[0.06] dark:border-white/[0.12]',
@@ -326,7 +366,9 @@ export default function HeroCatalogCarousel({
                     ) : (
                       <ShoppingBag className="w-3.5 h-3.5" />
                     )}
-                    <span className="whitespace-nowrap">{inCart ? 'В корзине' : 'В корзину'}</span>
+                    <span className="whitespace-nowrap">
+                      {pet.status === 'reserved' ? 'Резерв' : inCart ? 'В корзине' : 'В корзину'}
+                    </span>
                   </button>
 
                   <div className="w-10 h-10 rounded-full bg-lapki-accent text-white shrink-0 flex items-center justify-center shadow-cta-orange">
@@ -344,23 +386,25 @@ export default function HeroCatalogCarousel({
         <>
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               goPrev();
             }}
             aria-label="Предыдущий товар"
-            className="absolute left-2.5 top-[42%] -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/55 text-white flex items-center justify-center backdrop-blur-sm active:scale-90 transition-transform z-20"
+            className="absolute left-2.5 top-[40%] -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/55 text-white flex items-center justify-center backdrop-blur-sm active:scale-90 transition-transform z-20"
           >
             <ChevronLeft className="w-4 h-4" strokeWidth={2.5} />
           </button>
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               goNext();
             }}
             aria-label="Следующий товар"
-            className="absolute right-2.5 top-[42%] -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/55 text-white flex items-center justify-center backdrop-blur-sm active:scale-90 transition-transform z-20"
+            className="absolute right-2.5 top-[40%] -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/55 text-white flex items-center justify-center backdrop-blur-sm active:scale-90 transition-transform z-20"
           >
             <ChevronRight className="w-4 h-4" strokeWidth={2.5} />
           </button>
@@ -378,6 +422,7 @@ export default function HeroCatalogCarousel({
                 key={logicalIdx}
                 type="button"
                 aria-label={`Слайд ${logicalIdx + 1}`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   goToLogical(logicalIdx);

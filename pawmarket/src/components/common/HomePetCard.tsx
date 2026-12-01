@@ -1,4 +1,13 @@
-import { Award, Check, FileText, Flame, Heart, ShieldCheck, ShoppingBag } from 'lucide-react';
+import {
+  Award,
+  Check,
+  FileText,
+  Flame,
+  Heart,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+} from 'lucide-react';
 import { memo } from 'react';
 import type { PetItem } from '../../types';
 import SmartImage from './SmartImage';
@@ -59,6 +68,18 @@ const HomePetCard = memo(function HomePetCard({
             <span className="self-start px-2 py-0.5 rounded-full bg-black/75 text-amber-300 text-[10px] font-bold flex items-center gap-1 shadow-sm backdrop-blur-xs">
               <Flame className="w-3 h-3 text-lapki-accent fill-lapki-accent shrink-0" />
               <span className="truncate">Пацаны</span>
+            </span>
+          )}
+          {pet.collection === 'jjk' && (
+            <span className="self-start px-2 py-0.5 rounded-full bg-[#0f172a]/85 text-sky-300 text-[10px] font-bold flex items-center gap-1 shadow-sm backdrop-blur-xs">
+              <Sparkles className="w-3 h-3 text-sky-400 shrink-0" />
+              <span className="truncate">Магич. битва</span>
+            </span>
+          )}
+          {pet.collection === 'rick_morty' && (
+            <span className="self-start px-2 py-0.5 rounded-full bg-emerald-950/85 text-emerald-300 text-[10px] font-bold flex items-center gap-1 shadow-sm backdrop-blur-xs">
+              <Sparkles className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span className="truncate">Рик и Морти</span>
             </span>
           )}
         </div>

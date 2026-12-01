@@ -1,9 +1,14 @@
 import { useState } from 'react';
-import { Check, Plus, ShieldAlert, Store, Users, X } from 'lucide-react';
+import { Check, Plus, ShieldAlert, Store, Trash2, Users, X } from 'lucide-react';
 import { CITIES } from '../../data/nurseries';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
-import { isLocalhostEnv, loadAccountData, SUPER_ADMIN_TG_ID } from '../../services/accountStorage';
+import {
+  DEMO_ACCOUNTS,
+  isLocalhostEnv,
+  loadAccountData,
+  SUPER_ADMIN_TG_ID,
+} from '../../services/accountStorage';
 import Avatar from '../common/Avatar';
 import { pluralizeItems } from '../../utils/format';
 import { cn } from '../../utils/cn';
@@ -13,8 +18,10 @@ export default function AccountSwitcherSheet() {
   const setOpen = useAppStore((s) => s.setAccountSwitcherOpen);
   const deviceAccounts = useAppStore((s) => s.deviceAccounts);
   const activeAccountId = useAppStore((s) => s.activeAccountId);
+  const rtRoles = useAppStore((s) => s.rtRoles);
   const switchAccount = useAppStore((s) => s.switchAccount);
   const createLocalAccount = useAppStore((s) => s.createLocalAccount);
+  const deleteLocalAccount = useAppStore((s) => s.deleteLocalAccount);
   const activateDevOwnerAccount = useAppStore((s) => s.activateDevOwnerAccount);
   const { haptic, isTelegramEnv } = useTelegram();
 
@@ -75,23 +82,28 @@ export default function AccountSwitcherSheet() {
               const isActive = acc.accountId === activeAccountId;
               const snapshot = loadAccountData(acc);
               const cartCount = snapshot.cartItems.reduce((sum, c) => sum + c.quantity, 0);
+              const isDemo = DEMO_ACCOUNTS.some((d) => d.accountId === acc.accountId);
+              const canDelete = !isDemo && !acc.isTelegramManaged && acc.tgId !== SUPER_ADMIN_TG_ID;
+              const isAccAdmin = acc.tgId === SUPER_ADMIN_TG_ID || rtRoles[acc.tgId] === 'admin';
 
               return (
-                <button
+                <div
                   key={acc.accountId}
-                  type="button"
-                  onClick={() => {
-                    haptic.selection();
-                    switchAccount(acc.accountId);
-                  }}
                   className={cn(
-                    'w-full p-3 rounded-[22px] flex items-center justify-between gap-3 text-left transition-all',
+                    'w-full p-3 rounded-[22px] flex items-center justify-between gap-2 transition-all',
                     isActive
                       ? 'bg-lapki-accent/12 ring-2 ring-lapki-accent'
                       : 'bg-lapki-elevated hover:bg-lapki-soft',
                   )}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic.selection();
+                      switchAccount(acc.accountId);
+                    }}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                  >
                     <Avatar
                       src={acc.avatarUrl}
                       name={acc.name}
@@ -103,7 +115,7 @@ export default function AccountSwitcherSheet() {
                         <span className="text-[14.5px] font-bold text-lapki-ink truncate">
                           {acc.name}
                         </span>
-                        {acc.tgId === SUPER_ADMIN_TG_ID && (
+                        {isAccAdmin && (
                           <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-bold">
                             ADMIN
                           </span>
@@ -119,14 +131,29 @@ export default function AccountSwitcherSheet() {
                         Корзина: {pluralizeItems(cartCount)} • Избранное: {snapshot.favoritePetIds.length}
                       </div>
                     </div>
-                  </div>
+                  </button>
 
-                  {isActive && (
-                    <div className="w-7 h-7 rounded-full bg-lapki-accent text-white flex items-center justify-center shrink-0">
-                      <Check className="w-4 h-4" strokeWidth={3} />
-                    </div>
-                  )}
-                </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic.selection();
+                          deleteLocalAccount(acc.accountId);
+                        }}
+                        aria-label={`Удалить аккаунт ${acc.name}`}
+                        className="w-7 h-7 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {isActive && (
+                      <div className="w-7 h-7 rounded-full bg-lapki-accent text-white flex items-center justify-center">
+                        <Check className="w-4 h-4" strokeWidth={3} />
+                      </div>
+                    )}
+                  </div>
+                </div>
               );
             })}
 

@@ -35,7 +35,7 @@ export default function CompareModal() {
 
   if (!open) return null;
 
-  const pets = catalogItems.filter((p) => compareIds.includes(p.id));
+  const pets = catalogItems.filter((p) => compareIds.includes(p.id) && p.status !== 'hidden');
   if (pets.length === 0) return null;
 
   const rows: { label: string; values: (string | React.ReactNode)[]; isSame: boolean }[] = [
@@ -161,7 +161,11 @@ export default function CompareModal() {
   if (!leadPet) return null;
   const visibleRows = onlyDiff ? rows.filter((r) => !r.isSame) : rows;
   const colTemplate =
-    pets.length === 3 ? '100px repeat(3, minmax(125px, 1fr))' : '104px repeat(2, 1fr)';
+    pets.length === 3
+      ? '100px repeat(3, minmax(125px, 1fr))'
+      : pets.length === 1
+        ? '104px 1fr'
+        : '104px repeat(2, 1fr)';
 
   return (
     <div className="fixed inset-0 z-50 bg-lapki-bg flex flex-col max-w-[440px] mx-auto shadow-2xl">
@@ -235,7 +239,7 @@ export default function CompareModal() {
                       type="button"
                       onClick={() => {
                         removeCompare(p.id);
-                        if (pets.length <= 1) setOpen(false);
+                        if (pets.length <= 2) setOpen(false);
                       }}
                       aria-label={`Убрать ${p.name}`}
                       className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-lapki-card shadow flex items-center justify-center text-lapki-muted hover:text-red-500"

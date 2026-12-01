@@ -11,7 +11,12 @@ type AdminPayload =
   | { action: 'ban'; targetTgId: number; reason: string }
   | { action: 'unban'; targetTgId: number }
   | { action: 'set_role'; targetTgId: number; role: 'user' | 'moderator' }
-  | { action: 'set_announcement'; text: string; active: boolean };
+  | {
+      action: 'set_announcement';
+      text: string;
+      active: boolean;
+      tone?: 'accent' | 'emerald' | 'dark' | 'danger';
+    };
 
 export default async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return jsonResponse({ ok: true });
@@ -111,7 +116,7 @@ export default async function handler(req: Request): Promise<Response> {
       prefer: 'resolution=merge-duplicates,return=minimal',
       body: {
         key: 'announcement',
-        value: { text: body.text, active: body.active },
+        value: { text: body.text, active: body.active, tone: body.tone ?? 'accent' },
         updated_at: new Date().toISOString(),
       },
     });

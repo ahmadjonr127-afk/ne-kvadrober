@@ -22,10 +22,10 @@ import ModeratorPanelSheet from './components/admin/ModeratorPanelSheet';
 import BannedGateScreen from './components/common/BannedGateScreen';
 
 const TAB_TITLES = {
-  home: 'Главная Витрина',
-  catalog: 'Поиск и фильтры',
+  home: 'Витрина Лапок',
+  catalog: 'Поиск',
   cart: 'Корзина',
-  favorites: 'Избранное и сравнение',
+  favorites: 'Избранное',
   profile: 'Профиль',
 } as const;
 

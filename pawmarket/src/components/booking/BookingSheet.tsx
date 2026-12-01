@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -21,7 +21,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import SmartImage from '../common/SmartImage';
 import Avatar from '../common/Avatar';
-import { formatPhone, formatPrice, formatStars, formatTon } from '../../utils/format';
+import { formatPhone, formatPrice, formatStars, formatTon, isValidPhone } from '../../utils/format';
 import type { BookingFormat, BookingPaymentMethod } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -84,12 +84,20 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
   const [phone, setPhone] = useState(profile.phone);
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   if (!pet || !nursery || !recommendedKit) return null;
 
+  const isAccessory = pet.kind === 'accessory';
   const selectedDate = dateOptions[dateIdx] ?? dateOptions[1]!;
   const deliveryFee = format === 'delivery' ? 2500 : 0;
-  const kitPrice = includeKit && pet.kind !== 'accessory' ? recommendedKit.price : 0;
+  const kitPrice = includeKit && !isAccessory ? recommendedKit.price : 0;
   const dueNow = pet.depositAmount + deliveryFee;
   const remainder = Math.max(0, pet.price - pet.depositAmount + kitPrice);
 
@@ -101,9 +109,15 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         : 'TON Wallet';
 
   const handleConfirm = () => {
+    if (!isValidPhone(phone)) {
+      haptic.notification('warning');
+      showToast('Введите корректный номер телефона (+7 ...)', 'warning');
+      setEditingApplicant(true);
+      return;
+    }
     haptic.impact('medium');
     setIsSubmitting(true);
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       const bookingId = `LK-${Math.floor(1000 + Math.random() * 8999)}`;
       createBooking({
         id: bookingId,
@@ -184,10 +198,14 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
                 <span className="text-[20px] font-bold text-lapki-accent price-numeral">
                   {formatPrice(pet.depositAmount)}
                 </span>
-                <span className="text-[12.5px] font-medium text-lapki-muted">задаток</span>
-                <span className="text-[12.5px] text-lapki-subtle line-through price-numeral">
-                  {formatPrice(pet.price)}
+                <span className="text-[12.5px] font-medium text-lapki-muted">
+                  {isAccessory ? 'полная оплата' : 'задаток'}
                 </span>
+                {!isAccessory && (
+                  <span className="text-[12.5px] text-lapki-subtle line-through price-numeral">
+                    {formatPrice(pet.price)}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -535,14 +553,19 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         <div className="pointer-events-auto rounded-[28px] glass-capsule p-3 flex flex-col gap-2.5 shadow-glass-dock">
           <div className="flex items-center justify-between px-1">
             <div>
-              <div className="text-[11.5px] text-lapki-muted">К оплате сейчас (задаток):</div>
+              <div className="text-[11.5px] text-lapki-muted">
+                {isAccessory ? 'К оплате сейчас:' : 'К оплате сейчас (задаток):'}
+                {deliveryFee > 0 ? ' (вкл. доставку)' : ''}
+              </div>
               <div className="flex items-baseline gap-2">
                 <span className="text-[20px] font-bold text-lapki-ink price-numeral">
                   {formatPrice(dueNow)}
                 </span>
-                <span className="text-[12px] text-lapki-muted price-numeral">
-                  из {formatPrice(pet.price)}
-                </span>
+                {!isAccessory && (
+                  <span className="text-[12px] text-lapki-muted price-numeral">
+                    из {formatPrice(pet.price + deliveryFee)}
+                  </span>
+                )}
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-lapki-emeraldSoft text-lapki-emerald text-[11.5px] font-bold flex items-center gap-1">

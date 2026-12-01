@@ -24,6 +24,10 @@ type ModPayload =
   | {
       action: 'delete_custom_item';
       id: string;
+    }
+  | {
+      action: 'reset_override';
+      id: string;
     };
 
 export default async function handler(req: Request): Promise<Response> {
@@ -60,6 +64,7 @@ export default async function handler(req: Request): Promise<Response> {
           : {}),
         ...(body.status !== undefined ? { status: body.status } : {}),
         ...(body.isFeatured !== undefined ? { is_featured: body.isFeatured } : {}),
+        ...(body.homeStatus !== undefined ? { payload: { homeStatus: body.homeStatus } } : {}),
         updated_by: actor.id,
         updated_at: new Date().toISOString(),
       },
@@ -122,6 +127,26 @@ export default async function handler(req: Request): Promise<Response> {
       action: 'Товар удалён',
       detail: `ID ${body.id}`,
       tone: 'danger',
+    });
+    return jsonResponse({ ok: true });
+  }
+
+  if (body.action === 'reset_override') {
+    const res = await supabaseRest(
+      `catalog_items?id=eq.${encodeURIComponent(body.id)}&is_custom=eq.false`,
+      {
+        method: 'DELETE',
+        prefer: 'return=minimal',
+      },
+    );
+    if (!res.ok) return jsonResponse({ error: 'Database error' }, 500);
+    await writeActivityLog({
+      tgId: actor.id,
+      userName: actorName,
+      username: actorUsername,
+      action: 'Сброс правок товара',
+      detail: `ID ${body.id}`,
+      tone: 'info',
     });
     return jsonResponse({ ok: true });
   }

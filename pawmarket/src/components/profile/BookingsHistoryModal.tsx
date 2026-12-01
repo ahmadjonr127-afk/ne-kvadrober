@@ -1,6 +1,7 @@
 import { FileText, ShieldCheck, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton } from '../../hooks/useTelegram';
+import SmartImage from '../common/SmartImage';
 import { formatPrice } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
@@ -62,11 +63,13 @@ export default function BookingsHistoryModal({ mode, onClose }: BookingsHistoryM
                 className="p-3.5 rounded-[22px] bg-lapki-elevated flex flex-col gap-3"
               >
                 <div className="flex items-center gap-3">
-                  <img
-                    src={b.petImage}
-                    alt={b.petName}
-                    className="w-14 h-14 rounded-2xl object-cover shrink-0"
-                  />
+                  <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 bg-lapki-card">
+                    <SmartImage
+                      src={b.petImage}
+                      alt={b.petName}
+                      className="w-full h-full"
+                    />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[15px] font-bold text-lapki-ink truncate">
