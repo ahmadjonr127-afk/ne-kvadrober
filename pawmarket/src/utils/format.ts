@@ -30,7 +30,26 @@ export function formatPhone(raw: string): string {
 }
 
 export function isValidPhone(phone: string): boolean {
-  return phone.replace(/\D/g, '').length === 11;
+  const digits = phone.replace(/\D/g, '');
+  return digits.length === 11 && digits !== '79990000000';
+}
+
+export function isValidAddress(address: string): boolean {
+  return address.trim().length >= 5;
+}
+
+export function formatDateTime(timestamp: number): string {
+  try {
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(timestamp));
+  } catch {
+    return '';
+  }
 }
 
 export function pluralizePets(count: number): string {

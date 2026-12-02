@@ -8,17 +8,20 @@ import {
   Clock,
   Copy,
   Megaphone,
+  MapPin,
   MessageSquare,
   Package,
   Phone,
   Radio,
   RefreshCw,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trash2,
+  TrendingUp,
   UserCog,
   UserPlus,
   Users,
@@ -27,12 +30,14 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import { SUPER_ADMIN_TG_ID } from '../../services/accountStorage';
+import { testAdminBotNotification } from '../../services/realtimeService';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import Avatar from '../common/Avatar';
 import SmartImage from '../common/SmartImage';
+import AdminAnalyticsChart from './AdminAnalyticsChart';
 import CatalogModerationView from './CatalogModerationView';
-import { formatPrice, formatRelativeTime } from '../../utils/format';
-import type { ActivityLogEntry, SystemAnnouncement } from '../../types';
+import { formatDateTime, formatPrice, formatRelativeTime } from '../../utils/format';
+import type { ActivityLogEntry, RealtimeOrderStatus, SystemAnnouncement } from '../../types';
 import { cn } from '../../utils/cn';
 
 const BAN_PRESETS = ['Нарушение правил', 'Фейковые брони', 'Спам в чате'];
@@ -102,6 +107,7 @@ function AdminPanelInner() {
   const adminUnbanUser = useAppStore((s) => s.adminUnbanUser);
   const adminSetRole = useAppStore((s) => s.adminSetRole);
   const adminSetAnnouncement = useAppStore((s) => s.adminSetAnnouncement);
+  const adminUpdateOrderStatus = useAppStore((s) => s.adminUpdateOrderStatus);
   const adminClearLogs = useAppStore((s) => s.adminClearLogs);
   const heartbeatPresence = useAppStore((s) => s.heartbeatPresence);
   const showToast = useAppStore((s) => s.showToast);
@@ -110,6 +116,7 @@ function AdminPanelInner() {
   const [userFilter, setUserFilter] = useState<'all' | 'online' | 'mods' | 'banned'>('all');
   const [search, setSearch] = useState('');
   const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | RealtimeOrderStatus>('all');
   const [banTargetId, setBanTargetId] = useState<number | null>(null);
   const [banReason, setBanReason] = useState('Нарушение правил площадки');
   const [manualId, setManualId] = useState('');
@@ -121,6 +128,8 @@ function AdminPanelInner() {
     NonNullable<SystemAnnouncement['tone']> | null
   >(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isTestingBot, setIsTestingBot] = useState(false);
+  const [botStatusNote, setBotStatusNote] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const announcementText = announcementTextDraft ?? (rtAnnouncement.text || '');
@@ -215,9 +224,32 @@ function AdminPanelInner() {
       .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
   }, [mergedUsers, search, userFilter, now, rtBans, rtRoles]);
 
+  const orderStatusCounts = useMemo(() => {
+    let newCount = 0;
+    let confirmedCount = 0;
+    let completedCount = 0;
+    let cancelledCount = 0;
+    for (const o of rtOrders) {
+      const st = o.status || 'new';
+      if (st === 'new') newCount += 1;
+      else if (st === 'confirmed') confirmedCount += 1;
+      else if (st === 'completed') completedCount += 1;
+      else if (st === 'cancelled') cancelledCount += 1;
+    }
+    return {
+      all: rtOrders.length,
+      new: newCount,
+      confirmed: confirmedCount,
+      completed: completedCount,
+      cancelled: cancelledCount,
+    };
+  }, [rtOrders]);
+
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return rtOrders.filter((o) => {
+      const st = o.status || 'new';
+      if (orderStatusFilter !== 'all' && st !== orderStatusFilter) return false;
       if (!q) return true;
       const itemsText = o.items.map((i) => `${i.petName} ${i.petBreed}`).join(' ');
       return (
@@ -225,12 +257,13 @@ function AdminPanelInner() {
         o.buyerName.toLowerCase().includes(q) ||
         o.buyerUsername.toLowerCase().includes(q) ||
         o.buyerPhone.toLowerCase().includes(q) ||
+        (o.address || '').toLowerCase().includes(q) ||
         o.comment.toLowerCase().includes(q) ||
         itemsText.toLowerCase().includes(q) ||
         String(o.buyerTgId).includes(q)
       );
     });
-  }, [rtOrders, orderSearch]);
+  }, [rtOrders, orderSearch, orderStatusFilter]);
 
   const unreadOrdersCount = notifications.filter(
     (n) => n.type === 'admin_order' && !n.read,
@@ -271,13 +304,17 @@ function AdminPanelInner() {
 
   const isLiveCloud = isSupabaseConfigured && isTelegramEnv;
 
-  const copyId = async (tgId: number) => {
+  const copyText = async (value: string, label: string) => {
     try {
-      await navigator.clipboard?.writeText(String(tgId));
-      showToast(`ID ${tgId} скопирован`, 'info');
+      await navigator.clipboard?.writeText(value);
+      showToast(`${label} скопирован`, 'info');
     } catch {
-      showToast(`Telegram ID: ${tgId}`, 'info');
+      showToast(`${label}: ${value}`, 'info');
     }
+  };
+
+  const copyId = async (tgId: number) => {
+    await copyText(String(tgId), `ID ${tgId}`);
   };
 
   const handleManualAction = async (e: React.FormEvent) => {
@@ -428,11 +465,12 @@ function AdminPanelInner() {
           </button>
         </div>
 
-        {/* 5 Section Tabs */}
+        {/* 6 Section Tabs */}
         <div className="p-1 rounded-full bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex gap-1 overflow-x-auto no-scrollbar">
           {(
             [
               { id: 'orders', label: 'Заказы', icon: ShoppingBag, badge: unreadOrdersCount },
+              { id: 'analytics', label: 'График', icon: TrendingUp, badge: 0 },
               { id: 'users', label: 'Юзеры', icon: Users, badge: 0 },
               { id: 'catalog', label: 'Товары', icon: Package, badge: 0 },
               { id: 'logs', label: 'Логи', icon: Activity, badge: 0 },
@@ -451,7 +489,7 @@ function AdminPanelInner() {
                   if (t.id === 'orders') markAdminOrdersRead();
                 }}
                 className={cn(
-                  'relative shrink-0 flex-1 min-w-[74px] py-2 px-2 rounded-full text-[11.5px] font-bold flex items-center justify-center gap-1 transition-all',
+                  'relative shrink-0 min-w-[76px] py-2 px-2.5 rounded-full text-[11.5px] font-bold flex items-center justify-center gap-1 transition-all',
                   active ? 'bg-lapki-accent text-white shadow-sm' : 'text-lapki-muted',
                 )}
               >
@@ -474,13 +512,47 @@ function AdminPanelInner() {
 
         {tab === 'orders' && (
           <div className="flex flex-col gap-3">
+            {/* Telegram Bot Admin Notification Check Bar */}
+            <div className="px-3.5 py-2.5 rounded-[20px] bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[12px] font-bold text-lapki-ink flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5 text-lapki-azure shrink-0" />
+                  <span className="truncate">Уведомления в Telegram-бот (ID {SUPER_ADMIN_TG_ID})</span>
+                </div>
+                <div className="text-[10.5px] text-lapki-muted truncate mt-0.5">
+                  {botStatusNote || 'Заказы приходят только на аккаунт админа'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isTestingBot}
+                onClick={async () => {
+                  setIsTestingBot(true);
+                  haptic.selection();
+                  const res = await testAdminBotNotification();
+                  setIsTestingBot(false);
+                  if (res.ok && res.telegramSent > 0) {
+                    setBotStatusNote('✓ Тест доставлен в Telegram админа');
+                    showToast('Сообщение отправлено в Telegram-бот админа!', 'success');
+                  } else {
+                    const err = res.telegramError || 'Проверьте TELEGRAM_BOT_TOKEN в Netlify и /start у бота';
+                    setBotStatusNote(`⚠ ${err}`);
+                    showToast(err, 'warning');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-full bg-lapki-azureSoft text-lapki-azure text-[11px] font-bold shrink-0 active:scale-95 transition-transform disabled:opacity-60"
+              >
+                {isTestingBot ? 'Проверка…' : 'Тест бота'}
+              </button>
+            </div>
+
             <div className="rounded-[20px] bg-lapki-card px-3.5 py-2.5 border border-black/[0.05] dark:border-white/[0.1] flex items-center gap-2">
               <Search className="w-4 h-4 text-lapki-muted shrink-0" />
               <input
                 type="text"
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
-                placeholder="Поиск по номеру, имени, комментарию, товару..."
+                placeholder="Поиск по номеру, адресу, имени, приписке..."
                 className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
               />
               {orderSearch && (
@@ -494,17 +566,53 @@ function AdminPanelInner() {
               )}
             </div>
 
+            {/* Order Status Filter Chips */}
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {(
+                [
+                  { id: 'all', label: `Все (${orderStatusCounts.all})` },
+                  { id: 'new', label: `Новые (${orderStatusCounts.new})` },
+                  { id: 'confirmed', label: `В работе (${orderStatusCounts.confirmed})` },
+                  { id: 'completed', label: `Выполнены (${orderStatusCounts.completed})` },
+                  { id: 'cancelled', label: `Отменены (${orderStatusCounts.cancelled})` },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setOrderStatusFilter(chip.id)}
+                  className={cn(
+                    'shrink-0 px-3 py-1.5 rounded-full text-[11.5px] font-bold transition-all',
+                    orderStatusFilter === chip.id
+                      ? 'bg-lapki-ink text-lapki-card dark:bg-white dark:text-black'
+                      : 'bg-lapki-card text-lapki-muted border border-black/[0.04] dark:border-white/[0.08]',
+                  )}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
             {filteredOrders.length === 0 ? (
               <div className="p-6 rounded-[24px] bg-lapki-card text-center border border-black/[0.04] dark:border-white/[0.08] flex flex-col items-center gap-2">
                 <ShoppingBag className="w-8 h-8 text-lapki-subtle" />
                 <div className="text-[14.5px] font-bold text-lapki-ink">Заказов пока нет</div>
                 <p className="text-[12.5px] text-lapki-muted max-w-[270px]">
-                  Когда кто-то оформит заказ или бронь (в том числе с другого аккаунта), уведомление
-                  и комментарий появятся здесь и отправятся в Telegram-бот.
+                  Когда покупатель оформит заказ, здесь появятся состав, время, адрес, телефон и приписка к заказу, а также придёт сообщение в Telegram-бот.
                 </p>
               </div>
             ) : (
               filteredOrders.map((order) => {
+                const status = order.status || 'new';
+                const statusMeta =
+                  status === 'confirmed'
+                    ? { label: 'В работе', cls: 'bg-lapki-azureSoft text-lapki-azure' }
+                    : status === 'completed'
+                      ? { label: 'Выполнен', cls: 'bg-lapki-emeraldSoft text-lapki-emerald' }
+                      : status === 'cancelled'
+                        ? { label: 'Отменён', cls: 'bg-red-500/12 text-red-500' }
+                        : { label: 'Новый заказ', cls: 'bg-lapki-accentSoft text-lapki-accent' };
+
                 const formatLabel =
                   order.format === 'delivery'
                     ? 'Зоо-доставка'
@@ -518,71 +626,108 @@ function AdminPanelInner() {
                       ? 'TON Wallet'
                       : 'Карта';
 
+                const itemsSubtotal = order.items.reduce(
+                  (sum, it) => sum + it.price * it.quantity + (it.addOnKitPrice || 0),
+                  0,
+                );
+
                 return (
                   <div
                     key={order.id}
                     className="rounded-[24px] bg-lapki-card p-3.5 border border-black/[0.04] dark:border-white/[0.08] shadow-sm flex flex-col gap-3"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[15px] font-extrabold text-lapki-ink price-numeral">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[15.5px] font-extrabold text-lapki-ink price-numeral">
                             #{order.id}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-lapki-emeraldSoft text-lapki-emerald text-[10.5px] font-bold">
+                          <span className={cn('px-2 py-0.5 rounded-full text-[10.5px] font-bold', statusMeta.cls)}>
+                            {statusMeta.label}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-lapki-elevated text-lapki-ink text-[10.5px] font-semibold">
                             {formatLabel}
                           </span>
-                          {order.buyerTgId !== activeTgId && (
-                            <span className="px-2 py-0.5 rounded-full bg-lapki-azureSoft text-lapki-azure text-[10px] font-bold">
-                              Другой акк
-                            </span>
-                          )}
                         </div>
-                        <div className="text-[11px] text-lapki-muted flex items-center gap-1 mt-0.5">
-                          <Clock className="w-3 h-3" />
+                        <div className="text-[11.5px] text-lapki-muted flex items-center gap-1 mt-1 price-numeral">
+                          <Clock className="w-3.5 h-3.5 text-lapki-accent shrink-0" />
                           <span>
-                            {formatRelativeTime(order.createdAt)} • {order.dateLabel},{' '}
-                            {order.timeSlot}
+                            Оформлен: <strong className="text-lapki-ink">{formatDateTime(order.createdAt)}</strong> ({formatRelativeTime(order.createdAt)})
                           </span>
+                        </div>
+                        <div className="text-[11px] text-lapki-muted mt-0.5">
+                          Желаемое время: {order.dateLabel}, {order.timeSlot}
                         </div>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <div className="text-[15px] font-extrabold text-lapki-accent price-numeral">
-                          {formatPrice(order.depositTotal)}
+                        <div className="text-[15.5px] font-extrabold text-lapki-accent price-numeral">
+                          {formatPrice(order.orderTotal)}
                         </div>
-                        <div className="text-[10.5px] text-lapki-muted price-numeral">
-                          {payLabel} • всего {formatPrice(order.orderTotal)}
+                        <div className="text-[10.5px] text-lapki-emerald font-semibold price-numeral">
+                          Эскроу: {formatPrice(order.depositTotal)}
                         </div>
+                        <div className="text-[10.5px] text-lapki-muted">{payLabel}</div>
                       </div>
                     </div>
 
-                    {/* Buyer Info */}
-                    <div className="p-2.5 rounded-2xl bg-lapki-elevated flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-bold text-lapki-ink truncate">
-                          {order.buyerName}{' '}
-                          <span className="font-medium text-lapki-azure">
-                            {order.buyerUsername}
-                          </span>
+                    {/* Buyer Contact & Mandatory Address Card */}
+                    <div className="p-3 rounded-2xl bg-lapki-elevated flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[13.5px] font-bold text-lapki-ink truncate">
+                            {order.buyerName}{' '}
+                            <span className="font-medium text-lapki-azure">
+                              {order.buyerUsername}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-lapki-muted price-numeral">
+                            Telegram ID: {order.buyerTgId}
+                          </div>
                         </div>
-                        <div className="text-[11.5px] text-lapki-muted flex items-center gap-2 flex-wrap mt-0.5 price-numeral">
-                          <span className="flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-lapki-emerald" />
-                            {order.buyerPhone || 'Нет телефона'}
-                          </span>
-                          <span>• {order.city}</span>
-                          <span>• ID {order.buyerTgId}</span>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void copyId(order.buyerTgId)}
+                          aria-label="Скопировать ID"
+                          className="w-8 h-8 rounded-full bg-lapki-card flex items-center justify-center text-lapki-muted shrink-0"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void copyId(order.buyerTgId)}
-                        aria-label="Скопировать ID"
-                        className="w-8 h-8 rounded-full bg-lapki-card flex items-center justify-center text-lapki-muted shrink-0"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
+
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/[0.05] dark:border-white/[0.08]">
+                        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-lapki-ink price-numeral min-w-0">
+                          <Phone className="w-3.5 h-3.5 text-lapki-emerald shrink-0" />
+                          <span className="truncate">{order.buyerPhone || 'Не указан'}</span>
+                        </div>
+                        {order.buyerPhone && (
+                          <button
+                            type="button"
+                            onClick={() => void copyText(order.buyerPhone, 'Телефон')}
+                            className="text-[11px] font-bold text-lapki-azure shrink-0"
+                          >
+                            Копировать
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-1.5 text-[12.5px] text-lapki-ink min-w-0">
+                          <MapPin className="w-3.5 h-3.5 text-lapki-accent shrink-0 mt-0.5" />
+                          <span className="break-words">
+                            {order.address ? `${order.address} (${order.city})` : order.city}
+                          </span>
+                        </div>
+                        {order.address && (
+                          <button
+                            type="button"
+                            onClick={() => void copyText(order.address, 'Адрес')}
+                            className="text-[11px] font-bold text-lapki-azure shrink-0"
+                          >
+                            Копировать
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Ordered Items */}
@@ -592,7 +737,7 @@ function AdminPanelInner() {
                           key={`${it.petId}-${idx}`}
                           className="flex items-center gap-2.5 text-[12.5px]"
                         >
-                          <div className="w-9 h-9 rounded-xl overflow-hidden bg-lapki-elevated shrink-0">
+                          <div className="w-10 h-10 rounded-xl overflow-hidden bg-lapki-elevated shrink-0">
                             <SmartImage
                               src={it.petImage}
                               alt={it.petName}
@@ -610,13 +755,24 @@ function AdminPanelInner() {
                             </div>
                           </div>
                           <span className="font-bold text-lapki-ink price-numeral shrink-0">
-                            {formatPrice(it.price * it.quantity)}
+                            {formatPrice(it.price * it.quantity + (it.addOnKitPrice || 0))}
                           </span>
                         </div>
                       ))}
                     </div>
 
-                    {/* Customer Order Comment */}
+                    {/* Financial Summary */}
+                    <div className="px-3 py-2 rounded-xl bg-lapki-elevated/60 flex items-center justify-between text-[11.5px] text-lapki-muted price-numeral">
+                      <span>
+                        Товары: {formatPrice(itemsSubtotal)}
+                        {order.deliveryFee > 0 ? ` • Доставка: ${formatPrice(order.deliveryFee)}` : ''}
+                      </span>
+                      <span className="font-bold text-lapki-ink">
+                        Итого: {formatPrice(order.orderTotal)}
+                      </span>
+                    </div>
+
+                    {/* Customer Order Note (Приписка к заказу) */}
                     <div
                       className={cn(
                         'p-3 rounded-2xl flex items-start gap-2 text-[12.5px]',
@@ -632,19 +788,99 @@ function AdminPanelInner() {
                         )}
                       />
                       <div className="min-w-0">
-                        <div className="text-[10.5px] font-bold uppercase tracking-wider opacity-75">
-                          Комментарий к заказу
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider opacity-80">
+                          Приписка к заказу
                         </div>
                         <div className="font-medium leading-snug mt-0.5 break-words">
-                          {order.comment || 'Покупатель не оставил комментарий'}
+                          {order.comment || 'Покупатель не оставил приписку'}
                         </div>
                       </div>
+                    </div>
+
+                    {/* Telegram Delivery Diagnostic Badge (when present) */}
+                    {order.telegramSent !== undefined && (
+                      <div
+                        className={cn(
+                          'px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-between gap-2',
+                          order.telegramSent > 0
+                            ? 'bg-lapki-emeraldSoft/70 text-lapki-emerald'
+                            : 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
+                        )}
+                      >
+                        <span>
+                          {order.telegramSent > 0
+                            ? `✓ Отправлено в Telegram-бот админа (${order.telegramSent})`
+                            : `⚠ Бот не отправил в TG: ${order.telegramError || 'проверьте TELEGRAM_BOT_TOKEN и /start у бота'}`}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Status Management Buttons */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-black/[0.05] dark:border-white/[0.08]">
+                      <button
+                        type="button"
+                        disabled={status === 'confirmed'}
+                        onClick={() => {
+                          haptic.selection();
+                          void adminUpdateOrderStatus(order.id, 'confirmed');
+                        }}
+                        className={cn(
+                          'py-1.5 rounded-full text-[11px] font-bold transition-all',
+                          status === 'confirmed'
+                            ? 'bg-lapki-azure text-white'
+                            : 'bg-lapki-azureSoft text-lapki-azure',
+                        )}
+                      >
+                        В работу
+                      </button>
+                      <button
+                        type="button"
+                        disabled={status === 'completed'}
+                        onClick={() => {
+                          haptic.notification('success');
+                          void adminUpdateOrderStatus(order.id, 'completed');
+                        }}
+                        className={cn(
+                          'py-1.5 rounded-full text-[11px] font-bold transition-all',
+                          status === 'completed'
+                            ? 'bg-lapki-emerald text-white'
+                            : 'bg-lapki-emeraldSoft text-lapki-emerald',
+                        )}
+                      >
+                        Выполнен
+                      </button>
+                      <button
+                        type="button"
+                        disabled={status === 'cancelled'}
+                        onClick={() => {
+                          haptic.notification('warning');
+                          void adminUpdateOrderStatus(order.id, 'cancelled');
+                        }}
+                        className={cn(
+                          'py-1.5 rounded-full text-[11px] font-bold transition-all',
+                          status === 'cancelled'
+                            ? 'bg-red-500 text-white'
+                            : 'bg-red-500/12 text-red-500',
+                        )}
+                      >
+                        Отменить
+                      </button>
                     </div>
                   </div>
                 );
               })
             )}
           </div>
+        )}
+
+        {tab === 'analytics' && (
+          <AdminAnalyticsChart
+            orders={rtOrders}
+            logs={rtLogs}
+            catalogItems={catalogItems}
+            users={allSessionUsers}
+            nowMs={now}
+          />
         )}
 
         {tab === 'users' && (
@@ -1132,6 +1368,15 @@ function AdminPanelInner() {
                   </span>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setTab('analytics')}
+                className="w-full py-2.5 rounded-full bg-lapki-azureSoft text-lapki-azure text-[12.5px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <TrendingUp className="w-4 h-4" />
+                <span>Открыть подробный график динамики</span>
+              </button>
             </div>
 
             {/* Announcement Banner Controls */}

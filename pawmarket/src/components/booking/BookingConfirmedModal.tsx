@@ -173,9 +173,19 @@ export default function BookingConfirmedModal() {
                 <MapPin className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[11px] text-lapki-muted">Адрес встречи</div>
-                <div className="font-semibold text-lapki-ink">{booking.address}</div>
-                <div className="text-[12px] text-lapki-muted">{booking.metro}</div>
+                <div className="text-[11px] text-lapki-muted">
+                  {booking.format === 'delivery' && booking.deliveryAddress
+                    ? 'Адрес доставки'
+                    : 'Адрес встречи'}
+                </div>
+                <div className="font-semibold text-lapki-ink">
+                  {booking.format === 'delivery' && booking.deliveryAddress
+                    ? booking.deliveryAddress
+                    : booking.address}
+                </div>
+                {booking.format !== 'delivery' && (
+                  <div className="text-[12px] text-lapki-muted">{booking.metro}</div>
+                )}
               </div>
             </div>
           </div>

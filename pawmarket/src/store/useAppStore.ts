@@ -15,6 +15,7 @@ import type {
   PetItem,
   RealtimeOrderItem,
   RealtimeOrderRecord,
+  RealtimeOrderStatus,
   RealtimeUserRecord,
   SearchFilters,
   SystemAnnouncement,
@@ -27,10 +28,8 @@ import { ADDON_KITS, PETS as BASE_PETS } from '../data/pets';
 import { getNurseryById } from '../data/nurseries';
 import {
   DEFAULT_FILTERS,
-  DEMO_ACCOUNTS,
+  DEFAULT_GUEST_ACCOUNT,
   SUPER_ADMIN_TG_ID,
-  createAccountSeedData,
-  deleteLocalAccountStorage,
   getActiveAccountId,
   isLocalhostEnv,
   loadAccountData,
@@ -178,28 +177,18 @@ function resolveInitialAccount(): {
   }
 
   const activeId = getActiveAccountId();
-  const found =
-    registry.find((a) => a.accountId === activeId) ?? registry[0] ?? DEMO_ACCOUNTS[0]!;
+  const found = registry.find((a) => a.accountId === activeId) ?? DEFAULT_GUEST_ACCOUNT;
   // Security guard: never auto-restore SUPER_ADMIN_TG_ID outside Telegram or localhost
   const safeAccount =
-    found.tgId === SUPER_ADMIN_TG_ID && !isLocalhostEnv() ? DEMO_ACCOUNTS[0]! : found;
+    found.tgId === SUPER_ADMIN_TG_ID && !isLocalhostEnv() ? DEFAULT_GUEST_ACCOUNT : found;
   setActiveAccountId(safeAccount.accountId);
   return { account: safeAccount, registry, data: loadAccountData(safeAccount) };
 }
 
 interface AppState {
-  // Active Account & Multi-account isolation
+  // Active Account identity
   activeAccountId: string;
   activeTgId: number;
-  deviceAccounts: DeviceAccount[];
-  switchAccount: (accountId: string) => void;
-  createLocalAccount: (opts: {
-    name: string;
-    city: string;
-    lookingFor: 'dogs' | 'cats' | 'other';
-  }) => void;
-  deleteLocalAccount: (accountId: string) => void;
-  activateDevOwnerAccount: () => void;
   syncTelegramUser: (tgUser: {
     id: number;
     name: string;
@@ -240,12 +229,9 @@ interface AppState {
   isEditProfileOpen: boolean;
   setEditProfileOpen: (open: boolean) => void;
 
-  isAccountSwitcherOpen: boolean;
-  setAccountSwitcherOpen: (open: boolean) => void;
-
   isAdminPanelOpen: boolean;
   setAdminPanelOpen: (open: boolean) => void;
-  adminPanelTab: 'orders' | 'users' | 'catalog' | 'logs' | 'settings';
+  adminPanelTab: 'orders' | 'analytics' | 'users' | 'catalog' | 'logs' | 'settings';
   setAdminPanelTab: (tab: AppState['adminPanelTab']) => void;
   markAdminOrdersRead: () => void;
 
@@ -293,6 +279,7 @@ interface AppState {
     format: BookingFormat;
     dateLabel: string;
     timeSlot: string;
+    address: string;
     phone: string;
     comment: string;
     paymentMethod: BookingPaymentMethod;
@@ -347,6 +334,7 @@ interface AppState {
     active: boolean,
     tone?: SystemAnnouncement['tone'],
   ) => Promise<void>;
+  adminUpdateOrderStatus: (orderId: string, status: RealtimeOrderStatus) => Promise<void>;
   adminClearLogs: () => Promise<void>;
   modUpdateItem: (patch: {
     id: string;
@@ -409,9 +397,7 @@ function syncAdminOrderAlerts(
   if (!isAdmin || s.rtOrders.length === 0) return;
 
   const alerted = new Set(loadAdminAlertedIds(s.activeTgId));
-  const incoming = s.rtOrders.filter(
-    (order) => order.buyerTgId !== s.activeTgId && !alerted.has(order.id),
-  );
+  const incoming = s.rtOrders.filter((order) => !alerted.has(order.id));
   if (incoming.length === 0) return;
 
   const existingNotifIds = new Set(s.notifications.map((n) => n.id));
@@ -424,11 +410,12 @@ function syncAdminOrderAlerts(
     const itemsSummary = order.items
       .map((i) => `${i.petName}${i.quantity > 1 ? ` × ${i.quantity}` : ''}`)
       .join(', ');
-    const commentText = order.comment ? ` • 💬 Комментарий: «${order.comment}»` : '';
+    const addressText = order.address ? ` • 📍 ${order.address}` : '';
+    const commentText = order.comment ? ` • 💬 Приписка: «${order.comment}»` : '';
     newNotifs.push({
       id: notifId,
-      title: `🛍 Заказ #${order.id} от ${order.buyerName}`,
-      body: `${itemsSummary} • ${Math.round(order.depositTotal).toLocaleString('ru-RU')} ₽ (${order.buyerPhone})${commentText}`,
+      title: `🛍 Новый заказ #${order.id} от ${order.buyerName}`,
+      body: `${itemsSummary} • ${Math.round(order.depositTotal).toLocaleString('ru-RU')} ₽ • ${order.buyerPhone}${addressText}${commentText}`,
       time: 'Только что',
       type: 'admin_order',
       read: false,
@@ -474,151 +461,6 @@ function applySharedRealtimeState(
 export const useAppStore = create<AppState>()((set, get) => ({
   activeAccountId: initialAccountBundle.account.accountId,
   activeTgId: initialAccountBundle.account.tgId,
-  deviceAccounts: initialAccountBundle.registry,
-
-  switchAccount: (accountId) => {
-    const state = get();
-    if (state.activeAccountId === accountId) return;
-    persistCurrentAccount(get);
-
-    const target = state.deviceAccounts.find((a) => a.accountId === accountId);
-    if (!target) return;
-    if (target.tgId === SUPER_ADMIN_TG_ID && !isLocalhostEnv() && !window.Telegram?.WebApp?.initData) {
-      return;
-    }
-
-    setActiveAccountId(target.accountId);
-    const loaded = loadAccountData(target);
-    syncActiveThemeMarker(loaded.themeMode);
-
-    set({
-      activeAccountId: target.accountId,
-      activeTgId: target.tgId,
-      ...loaded,
-      activePetId: null,
-      bookingPetId: null,
-      confirmedBookingId: null,
-      isAccountSwitcherOpen: false,
-      isAdminPanelOpen: false,
-      isModPanelOpen: false,
-      activeTab: 'home',
-    });
-
-    get().showToast(`Переключено на «${loaded.profile.storeName}»`, 'info');
-    syncAdminOrderAlerts(get, set);
-    void get().heartbeatPresence({
-      action: 'Смена аккаунта на устройстве',
-      detail: `${loaded.profile.name} (${loaded.profile.city})`,
-      tone: 'info',
-    });
-  },
-
-  createLocalAccount: ({ name, city, lookingFor }) => {
-    persistCurrentAccount(get);
-    const cleanName = name.trim() || 'Новый покупатель';
-    const tgId = Math.floor(1000000 + Math.random() * 8999999);
-    const accountId = `local_${tgId}`;
-    const firstName = cleanName.split(' ')[0] || cleanName;
-    const handle = `@user_${String(tgId).slice(-4)}`;
-
-    const newAccount: DeviceAccount = {
-      accountId,
-      tgId,
-      name: cleanName,
-      username: handle,
-      avatarUrl: '',
-      city,
-      storeName: `Витрина ${firstName}`,
-    };
-
-    const seed = createAccountSeedData(newAccount);
-    seed.profile.lookingFor = lookingFor;
-    seed.homeCategory = lookingFor === 'cats' ? 'cats' : lookingFor === 'dogs' ? 'dogs' : 'all';
-    seed.filters.categoryGroup =
-      lookingFor === 'cats' ? 'cats' : lookingFor === 'dogs' ? 'dogs' : 'all';
-
-    saveAccountData(accountId, seed);
-    const nextRegistry = upsertDeviceAccount(newAccount);
-    setActiveAccountId(accountId);
-    syncActiveThemeMarker(seed.themeMode);
-
-    set({
-      deviceAccounts: nextRegistry,
-      activeAccountId: accountId,
-      activeTgId: tgId,
-      ...seed,
-      isAccountSwitcherOpen: false,
-      isAdminPanelOpen: false,
-      isModPanelOpen: false,
-      activeTab: 'home',
-    });
-
-    get().showToast(`Создан отдельный магазин «${seed.profile.storeName}»`, 'success');
-    void get().heartbeatPresence({
-      action: 'Новый аккаунт создан',
-      detail: `${cleanName} (${city})`,
-      tone: 'success',
-    });
-  },
-
-  deleteLocalAccount: (accountId) => {
-    const state = get();
-    if (DEMO_ACCOUNTS.some((d) => d.accountId === accountId)) return;
-    const target = state.deviceAccounts.find((a) => a.accountId === accountId);
-    if (!target || target.isTelegramManaged) return;
-
-    const nextRegistry = deleteLocalAccountStorage(accountId);
-    if (state.activeAccountId === accountId) {
-      const fallback = nextRegistry[0] ?? DEMO_ACCOUNTS[0]!;
-      const loaded = loadAccountData(fallback);
-      setActiveAccountId(fallback.accountId);
-      syncActiveThemeMarker(loaded.themeMode);
-      set({
-        deviceAccounts: nextRegistry,
-        activeAccountId: fallback.accountId,
-        activeTgId: fallback.tgId,
-        ...loaded,
-        isAdminPanelOpen: false,
-        isModPanelOpen: false,
-      });
-    } else {
-      set({ deviceAccounts: nextRegistry });
-    }
-    get().showToast(`Аккаунт «${target.name}» удалён`, 'info');
-  },
-
-  activateDevOwnerAccount: () => {
-    if (!isLocalhostEnv() || window.Telegram?.WebApp?.initData) return;
-    persistCurrentAccount(get);
-    const ownerAccount: DeviceAccount = {
-      accountId: `tg_${SUPER_ADMIN_TG_ID}`,
-      tgId: SUPER_ADMIN_TG_ID,
-      name: 'Владелец Лапок',
-      username: '@owner_7746688563',
-      avatarUrl: '',
-      city: 'Москва',
-      storeName: 'Магазин Владельца',
-    };
-    const nextRegistry = upsertDeviceAccount(ownerAccount);
-    const loaded = loadAccountData(ownerAccount);
-    setActiveAccountId(ownerAccount.accountId);
-    syncActiveThemeMarker(loaded.themeMode);
-
-    set({
-      deviceAccounts: nextRegistry,
-      activeAccountId: ownerAccount.accountId,
-      activeTgId: SUPER_ADMIN_TG_ID,
-      ...loaded,
-      isAccountSwitcherOpen: false,
-    });
-    get().showToast('Включён локальный профиль ID 7746688563', 'success');
-    syncAdminOrderAlerts(get, set);
-    void get().heartbeatPresence({
-      action: 'Вход владельца',
-      detail: `ID ${SUPER_ADMIN_TG_ID}`,
-      tone: 'warning',
-    });
-  },
 
   syncTelegramUser: (tgUser) => {
     const targetAccountId = `tg_${tgUser.id}`;
@@ -630,11 +472,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       username: tgUser.username || `id:${tgUser.id}`,
       avatarUrl: tgUser.avatarUrl || '',
       city: state.activeAccountId === targetAccountId ? state.selectedCity : 'Москва',
-      storeName: `Витрина ${(tgUser.name || 'Гостя').split(' ')[0]}`,
+      storeName: 'Лапки',
       isTelegramManaged: true,
     };
 
-    const nextRegistry = upsertDeviceAccount(acc);
+    upsertDeviceAccount(acc);
     if (state.activeAccountId !== targetAccountId) {
       persistCurrentAccount(get);
       const loaded = loadAccountData(acc);
@@ -647,7 +489,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       setActiveAccountId(targetAccountId);
       syncActiveThemeMarker(loaded.themeMode);
       set({
-        deviceAccounts: nextRegistry,
         activeAccountId: targetAccountId,
         activeTgId: tgUser.id,
         tgIdentity: tgUser,
@@ -655,7 +496,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       });
     } else {
       set((s) => ({
-        deviceAccounts: nextRegistry,
         activeTgId: tgUser.id,
         tgIdentity: tgUser,
         profile: {
@@ -700,9 +540,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((s) => ({
       selectedCity,
       profile: { ...s.profile, city: selectedCity },
-      deviceAccounts: s.deviceAccounts.map((a) =>
-        a.accountId === s.activeAccountId ? { ...a, city: selectedCity } : a,
-      ),
     }));
     persistCurrentAccount(get);
     void get().heartbeatPresence();
@@ -735,12 +572,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
   isEditProfileOpen: false,
   setEditProfileOpen: (isEditProfileOpen) => set({ isEditProfileOpen }),
 
-  isAccountSwitcherOpen: false,
-  setAccountSwitcherOpen: (isAccountSwitcherOpen) => set({ isAccountSwitcherOpen }),
-
   isAdminPanelOpen: false,
   setAdminPanelOpen: (isAdminPanelOpen) => set({ isAdminPanelOpen }),
-  adminPanelTab: 'users',
+  adminPanelTab: 'orders',
   setAdminPanelTab: (adminPanelTab) => set({ adminPanelTab }),
   markAdminOrdersRead: () => {
     set((state) => ({
@@ -941,7 +775,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     void get().heartbeatPresence();
   },
 
-  checkoutCart: ({ format, dateLabel, timeSlot, phone, comment, paymentMethod }) => {
+  checkoutCart: ({ format, dateLabel, timeSlot, address, phone, comment, paymentMethod }) => {
     const state = get();
     const selectedItems = state.cartItems.filter((c) => c.selected);
     if (selectedItems.length === 0) return null;
@@ -995,14 +829,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
         breederName: nursery.ownerName,
         city: pet.city,
         address: nursery.address,
+        deliveryAddress: address,
         metro: nursery.metro,
         driveTimeMin: nursery.driveTimeMin,
         mapPreviewImage: nursery.mapPreviewImage,
         format,
         dateLabel,
         timeSlot,
-        applicantName: state.profile.name,
-        applicantHandle: state.profile.username,
+        applicantName: state.tgIdentity?.name || state.profile.name,
+        applicantHandle: state.tgIdentity?.username || state.profile.username,
         applicantPhone: phone || state.profile.phone,
         comment,
         depositAmount: itemDeposit,
@@ -1018,8 +853,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
       newNotifs.push({
         id: `notif-${Date.now()}-${idx}`,
-        title: `Заказ ${bookingId} оформлен`,
-        body: `${pet.name}: депозит ${itemDeposit.toLocaleString('ru-RU')} ₽ на эскроу. ${dateLabel}, ${timeSlot}.`,
+        title: `Заказ ${bookingId} зарегистрирован`,
+        body: `${pet.name}: депозит ${itemDeposit.toLocaleString('ru-RU')} ₽. Адрес: ${address}. ${dateLabel}, ${timeSlot}.`,
         time: 'Только что',
         type: 'booking',
         read: false,
@@ -1033,7 +868,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
       bookings: [...newBookings, ...s.bookings],
       notifications: [...newNotifs, ...s.notifications],
       cartItems: s.cartItems.filter((c) => !c.selected),
-      confirmedBookingId: firstId,
+      profile: {
+        ...s.profile,
+        address: address || s.profile.address,
+        phone: phone || s.profile.phone,
+      },
+      confirmedBookingId: null,
+      bookingPetId: null,
+      activePetId: null,
+      activeTab: 'home',
     }));
     persistCurrentAccount(get);
 
@@ -1043,6 +886,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       buyerName: state.tgIdentity?.name || state.profile.name,
       buyerUsername: state.tgIdentity?.username || state.profile.username,
       buyerPhone: phone || state.profile.phone,
+      address: address.trim(),
       city: state.selectedCity,
       items: orderItems,
       format,
@@ -1053,6 +897,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       deliveryFee: totalDelivery,
       orderTotal: totalOrderSum + totalDelivery,
       comment: comment.trim(),
+      status: 'new',
       createdAt: Date.now(),
     };
 
@@ -1060,10 +905,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       applySharedRealtimeState(set, get, next),
     );
 
-    get().showToast(`Оформлено позиций: ${newBookings.length} через эскроу`, 'success');
+    get().showToast(`Заказ #${firstId} зарегистрирован!`, 'success');
     void get().heartbeatPresence({
-      action: 'Оформление корзины',
-      detail: `${newBookings.length} поз. на эскроу (${paymentMethod})${comment.trim() ? ` • «${comment.trim()}»` : ''}`,
+      action: 'Новый заказ из корзины',
+      detail: `${newBookings.length} поз. • ${address.trim()}${comment.trim() ? ` • «${comment.trim()}»` : ''}`,
       tone: 'success',
     });
     return firstId;
@@ -1077,8 +922,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       notifications: [
         {
           id: `notif-${Date.now()}`,
-          title: `Бронь ${booking.id} подтверждена`,
-          body: `Задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽ захолдирован на эскроу. Встреча: ${booking.dateLabel}, ${booking.timeSlot}.`,
+          title: `Заказ ${booking.id} зарегистрирован`,
+          body: `${booking.petName} — ${booking.depositAmount.toLocaleString('ru-RU')} ₽. Адрес: ${booking.deliveryAddress || booking.address}. ${booking.dateLabel}, ${booking.timeSlot}.`,
           time: 'Только что',
           type: 'booking',
           read: false,
@@ -1086,6 +931,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
         },
         ...state.notifications,
       ],
+      profile: {
+        ...state.profile,
+        address: booking.deliveryAddress || state.profile.address,
+        phone: booking.applicantPhone || state.profile.phone,
+      },
+      confirmedBookingId: null,
+      bookingPetId: null,
+      activePetId: null,
+      activeTab: 'home',
     }));
     persistCurrentAccount(get);
 
@@ -1097,6 +951,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       buyerName: booking.applicantName,
       buyerUsername: booking.applicantHandle,
       buyerPhone: booking.applicantPhone,
+      address: (booking.deliveryAddress || booking.address || '').trim(),
       city: booking.city,
       items: [
         {
@@ -1119,6 +974,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       deliveryFee: booking.deliveryFee,
       orderTotal: booking.depositAmount + booking.remainderAmount,
       comment: cleanComment,
+      status: 'new',
       createdAt: Date.now(),
     };
 
@@ -1126,9 +982,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       applySharedRealtimeState(set, get, next),
     );
 
+    get().showToast(`Заказ #${booking.id} зарегистрирован!`, 'success');
     void get().heartbeatPresence({
-      action: 'Новая бронь',
-      detail: `${booking.petName} — задаток ${booking.depositAmount.toLocaleString('ru-RU')} ₽${cleanComment ? ` • «${cleanComment}»` : ''}`,
+      action: 'Новый заказ',
+      detail: `${booking.petName} — ${booking.depositAmount.toLocaleString('ru-RU')} ₽${cleanComment ? ` • «${cleanComment}»` : ''}`,
       tone: 'success',
     });
   },
@@ -1202,16 +1059,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((state) => ({
       profile: { ...state.profile, ...patch },
       ...(patch.city ? { selectedCity: patch.city } : {}),
-      deviceAccounts: state.deviceAccounts.map((a) =>
-        a.accountId === state.activeAccountId
-          ? {
-            ...a,
-            name: patch.name ?? a.name,
-            city: patch.city ?? a.city,
-            storeName: patch.storeName ?? a.storeName,
-          }
-          : a,
-      ),
     }));
     persistCurrentAccount(get);
     void get().heartbeatPresence();
@@ -1342,6 +1189,28 @@ export const useAppStore = create<AppState>()((set, get) => ({
       get().showToast(active ? 'Объявление опубликовано на витрине' : 'Объявление скрыто', 'info');
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : 'Ошибка обновления баннера', 'warning');
+    }
+  },
+
+  adminUpdateOrderStatus: async (orderId, status) => {
+    const s = get();
+    try {
+      const next = await dispatchAdminAction(
+        { tgId: s.activeTgId, name: s.profile.name, username: s.profile.username },
+        { action: 'update_order_status', orderId, status },
+      );
+      applySharedRealtimeState(set, get, next);
+      const label =
+        status === 'confirmed'
+          ? 'Подтверждён'
+          : status === 'completed'
+            ? 'Выполнен'
+            : status === 'cancelled'
+              ? 'Отменён'
+              : 'Новый';
+      get().showToast(`Заказ #${orderId}: ${label}`, 'success');
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Ошибка обновления статуса', 'warning');
     }
   },
 

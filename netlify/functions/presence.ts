@@ -29,7 +29,7 @@ export default async function handler(req: Request): Promise<Response> {
   const body = (await req.json()) as PresencePayload;
 
   // If running in Telegram with bot token configured, prefer verified user ID
-  const verifiedUser = verifyTelegramInitData(initData, botToken);
+  const verifiedUser = verifyTelegramInitData(initData, botToken, 30 * 86400);
   if (botToken && initData && !verifiedUser) {
     return jsonResponse({ error: 'Invalid initData' }, 401);
   }

@@ -6,6 +6,7 @@ import type {
   CatalogOverride,
   PetItem,
   RealtimeOrderRecord,
+  RealtimeOrderStatus,
   RealtimeUserRecord,
   SystemAnnouncement,
   UserRole,
@@ -240,8 +241,24 @@ export function subscribeRealtimeUpdates(
     .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings' }, triggerRefresh)
     .subscribe();
 
+  const onVisibilityOrFocus = () => {
+    if (document.visibilityState === 'visible') {
+      triggerRefresh();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityOrFocus);
+  window.addEventListener('focus', onVisibilityOrFocus);
+  const pollInterval = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      fetchInitialRealtimeState().then(onUpdate).catch(() => { });
+    }
+  }, 20000);
+
   return () => {
     if (debounceTimer) clearTimeout(debounceTimer);
+    clearInterval(pollInterval);
+    document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+    window.removeEventListener('focus', onVisibilityOrFocus);
     supabase?.removeChannel(rtChannel);
   };
 }
@@ -298,9 +315,12 @@ export async function publishPresence(
 export async function publishOrderNotification(
   order: RealtimeOrderRecord,
 ): Promise<SharedRealtimeState> {
+  let telegramSent: number | undefined;
+  let telegramError: string | undefined;
+
   if (isSupabaseConfigured || (!isLocalhostEnv() && typeof window !== 'undefined')) {
     try {
-      await fetch('/api/order-notify', {
+      const res = await fetch('/api/order-notify', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -308,40 +328,114 @@ export async function publishOrderNotification(
         },
         body: JSON.stringify(order),
       });
-    } catch {
-      // fallback to local broadcast below
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        telegramSent?: number;
+        telegramError?: string;
+        error?: string;
+      };
+      if (res.ok) {
+        telegramSent = typeof data.telegramSent === 'number' ? data.telegramSent : 0;
+        telegramError = data.telegramError;
+      } else {
+        telegramSent = 0;
+        telegramError = data.error || `HTTP ${res.status}`;
+      }
+    } catch (err) {
+      telegramSent = 0;
+      telegramError = err instanceof Error ? err.message : 'Сервер уведомлений недоступен';
     }
+  } else {
+    telegramSent = 0;
+    telegramError = 'Локальный режим (Telegram-бот работает на сервере)';
   }
 
+  const enrichedOrder: RealtimeOrderRecord = {
+    ...order,
+    status: order.status || 'new',
+    telegramSent,
+    telegramError,
+  };
+
   const cur = loadLocalSharedState();
-  const itemsShort = order.items
+  const itemsShort = enrichedOrder.items
     .map((it) => `${it.petName}${it.quantity > 1 ? ` × ${it.quantity}` : ''}`)
     .join(', ');
-  const commentSuffix = order.comment ? ` • Комментарий: «${order.comment}»` : '';
+  const addressSuffix = enrichedOrder.address ? ` • Адрес: ${enrichedOrder.address}` : '';
+  const commentSuffix = enrichedOrder.comment ? ` • Приписка: «${enrichedOrder.comment}»` : '';
 
   const nextLogs: ActivityLogEntry[] = [
     {
       id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      tgId: order.buyerTgId,
-      userName: order.buyerName,
-      username: order.buyerUsername,
-      action: `Новый заказ #${order.id}`,
-      detail: `${itemsShort} — ${Math.round(order.depositTotal).toLocaleString('ru-RU')} ₽${commentSuffix}`,
+      tgId: enrichedOrder.buyerTgId,
+      userName: enrichedOrder.buyerName,
+      username: enrichedOrder.buyerUsername,
+      action: `Новый заказ #${enrichedOrder.id}`,
+      detail: `${itemsShort} — ${Math.round(enrichedOrder.depositTotal).toLocaleString('ru-RU')} ₽${addressSuffix}${commentSuffix}`,
       tone: 'success' as const,
       createdAt: Date.now(),
     },
     ...cur.logs,
   ].slice(0, 80);
 
-  const nextOrders = [order, ...cur.orders.filter((o) => o.id !== order.id)].slice(0, 60);
+  const nextOrders = [enrichedOrder, ...cur.orders.filter((o) => o.id !== enrichedOrder.id)].slice(0, 60);
 
-  const next: SharedRealtimeState = {
+  const localNext: SharedRealtimeState = {
     ...cur,
     orders: nextOrders,
     logs: nextLogs,
   };
-  saveAndBroadcastLocal(next);
-  return next;
+  saveAndBroadcastLocal(localNext);
+
+  if (isSupabaseConfigured && supabase) {
+    const cloudState = await fetchInitialRealtimeState();
+    const hasOrder = cloudState.orders.some((o) => o.id === enrichedOrder.id);
+    const mergedOrders = hasOrder
+      ? cloudState.orders.map((o) =>
+          o.id === enrichedOrder.id ? { ...o, telegramSent, telegramError } : o,
+        )
+      : [enrichedOrder, ...cloudState.orders].slice(0, 60);
+    return {
+      ...cloudState,
+      orders: mergedOrders,
+    };
+  }
+
+  return localNext;
+}
+
+export async function testAdminBotNotification(): Promise<{
+  ok: boolean;
+  telegramSent: number;
+  telegramError?: string;
+}> {
+  try {
+    const res = await fetch('/api/order-notify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getTgInitData(),
+      },
+      body: JSON.stringify({ testBot: true }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      telegramSent?: number;
+      telegramError?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok),
+      telegramSent: data.telegramSent ?? 0,
+      telegramError: data.telegramError || data.error || (!res.ok ? `HTTP ${res.status}` : undefined),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      telegramSent: 0,
+      telegramError: err instanceof Error ? err.message : 'Сервер недоступен',
+    };
+  }
 }
 
 export async function dispatchAdminAction(
@@ -356,6 +450,7 @@ export async function dispatchAdminAction(
       active: boolean;
       tone?: 'accent' | 'emerald' | 'dark' | 'danger';
     }
+    | { action: 'update_order_status'; orderId: string; status: RealtimeOrderStatus }
     | { action: 'clear_logs' },
 ): Promise<SharedRealtimeState> {
   if (isSupabaseConfigured && getTgInitData() && payload.action !== 'clear_logs') {
@@ -386,6 +481,7 @@ export async function dispatchAdminAction(
     bans: { ...cur.bans },
     roles: { ...cur.roles },
     logs: [...cur.logs],
+    orders: [...(cur.orders || [])],
   };
 
   const pushLog = (action: string, detail: string, tone: ActivityLogEntry['tone']) => {
@@ -435,6 +531,11 @@ export async function dispatchAdminAction(
       payload.text || 'Баннер обновлён',
       'info',
     );
+  } else if (payload.action === 'update_order_status') {
+    next.orders = next.orders.map((o) =>
+      o.id === payload.orderId ? { ...o, status: payload.status } : o,
+    );
+    pushLog(`Статус заказа #${payload.orderId}`, `Изменён на «${payload.status}»`, 'info');
   } else if (payload.action === 'clear_logs') {
     next.logs = [];
   }

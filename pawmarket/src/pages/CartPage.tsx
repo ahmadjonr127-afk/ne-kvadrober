@@ -1,19 +1,22 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   CreditCard,
   Flame,
   Gem,
   Lock,
+  MapPin,
+  MessageSquare,
   Minus,
   PackagePlus,
+  Phone,
   Plus,
   ShoppingBag,
   Sparkles,
   Store,
   Trash2,
   Truck,
-  Users,
 } from 'lucide-react';
 import { ADDON_KITS } from '../data/pets';
 import { getNurseryById } from '../data/nurseries';
@@ -25,6 +28,7 @@ import {
   formatPrice,
   formatStars,
   formatTon,
+  isValidAddress,
   isValidPhone,
   pluralizeItems,
 } from '../utils/format';
@@ -62,7 +66,6 @@ export default function CartPage() {
   const openPetDetail = useAppStore((s) => s.openPetDetail);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const openSearchWithQuery = useAppStore((s) => s.openSearchWithQuery);
-  const setAccountSwitcherOpen = useAppStore((s) => s.setAccountSwitcherOpen);
   const showToast = useAppStore((s) => s.showToast);
   const profile = useAppStore((s) => s.profile);
   const { haptic } = useTelegram();
@@ -72,9 +75,14 @@ export default function CartPage() {
   const [dateIdx, setDateIdx] = useState(1);
   const [timeSlot, setTimeSlot] = useState('16:00 – 18:00');
   const [paymentMethod, setPaymentMethod] = useState<BookingPaymentMethod>('tg_pay');
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
   const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
   const [comment, setComment] = useState('');
-  const phone = phoneDraft ?? profile.phone;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const address = addressDraft ?? (profile.address || '');
+  const rawProfilePhone =
+    profile.phone === '+7 (999) 000-00-00' ? '' : (profile.phone || '');
+  const phone = phoneDraft ?? rawProfilePhone;
 
   const resolvedRows = useMemo(
     () =>
@@ -104,30 +112,36 @@ export default function CartPage() {
   const dueNow =
     selectedRows.reduce((sum, r) => sum + r.pet.depositAmount * r.ci.quantity, 0) + deliveryFee;
 
-  const payButtonText =
-    paymentMethod === 'tg_pay'
-      ? 'Оформить через Telegram Pay'
-      : paymentMethod === 'card'
-        ? `Оплатить картой (${profile.verifiedCardMask.split(' ')[0]})`
-        : 'Оплатить через TON Wallet';
+  const isAddressOk = isValidAddress(address);
+  const isPhoneOk = isValidPhone(phone);
+  const isFormComplete = selectedRows.length > 0 && isAddressOk && isPhoneOk;
 
   const handleCheckout = () => {
-    if (selectedRows.length === 0) return;
-    if (!isValidPhone(phone)) {
+    if (selectedRows.length === 0 || isSubmitting) return;
+    if (!isAddressOk) {
+      haptic.notification('warning');
+      showToast('Укажите полный адрес доставки или проживания', 'warning');
+      return;
+    }
+    if (!isPhoneOk) {
       haptic.notification('warning');
       showToast('Введите корректный номер телефона (+7 ...)', 'warning');
       return;
     }
+    setIsSubmitting(true);
     haptic.notification('success');
     const selectedDate = dateOptions[dateIdx] ?? dateOptions[0]!;
     checkoutCart({
       format,
       dateLabel: `${selectedDate.top}, ${selectedDate.main}`,
       timeSlot,
-      phone,
-      comment,
+      address: address.trim(),
+      phone: phone.trim(),
+      comment: comment.trim(),
       paymentMethod,
     });
+    setIsSubmitting(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const toggleAllSelected = () => {
@@ -143,19 +157,15 @@ export default function CartPage() {
 
   return (
     <div className="px-4 pt-3 pb-36 flex flex-col gap-4">
-      {/* Header with Personal Store Badge */}
+      {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-[24px] font-bold tracking-tight text-lapki-ink">Корзина</h1>
-          <button
-            type="button"
-            onClick={() => setAccountSwitcherOpen(true)}
-            className="text-[12.5px] font-semibold text-lapki-azure flex items-center gap-1 mt-0.5"
-          >
-            <Store className="w-3.5 h-3.5" />
-            <span className="truncate">{profile.storeName}</span>
-            <span className="text-lapki-muted">• сменить</span>
-          </button>
+          <div className="text-[12.5px] font-medium text-lapki-muted mt-0.5">
+            {resolvedRows.length > 0
+              ? `Выбрано: ${pluralizeItems(selectedQty)}`
+              : 'Готовы к безопасному оформлению'}
+          </div>
         </div>
 
         {resolvedRows.length > 0 && (
@@ -173,16 +183,6 @@ export default function CartPage() {
         )}
       </div>
 
-      {/* Multi-account Isolation Notice */}
-      <div className="px-3.5 py-2.5 rounded-[18px] bg-lapki-azureSoft/70 dark:bg-lapki-azureSoft flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Users className="w-4 h-4 text-lapki-azure shrink-0" />
-          <span className="text-[12px] font-semibold text-lapki-ink truncate">
-            Личная корзина для {profile.username} (отдельно от других аккаунтов)
-          </span>
-        </div>
-      </div>
-
       {resolvedRows.length === 0 ? (
         <div className="rounded-[28px] bg-lapki-card p-7 text-center shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col items-center">
           <div className="w-16 h-16 rounded-full bg-lapki-accentSoft text-lapki-accent flex items-center justify-center mb-3">
@@ -190,7 +190,7 @@ export default function CartPage() {
           </div>
           <h2 className="text-[18px] font-bold text-lapki-ink">Ваша корзина пока пуста</h2>
           <p className="text-[13px] text-lapki-muted mt-1 max-w-[280px]">
-            Добавляйте питомцев, хомячков «Семёрки», кота Бутчера и стартовые наборы — у каждого аккаунта своя корзина.
+            Добавляйте питомцев, хомячков «Семёрки», кота Бутчера и стартовые наборы для быстрого оформления заказа.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
             <button
@@ -403,10 +403,95 @@ export default function CartPage() {
             </div>
           )}
 
-          {/* Delivery / Format & Date Options */}
+          {/* Order Checkout Section */}
           {selectedRows.length > 0 && (
             <section className="rounded-[24px] bg-lapki-card p-4 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3.5">
-              <h2 className="text-[16px] font-bold text-lapki-ink">Оформление заказа</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[16px] font-bold text-lapki-ink">Оформление заказа</h2>
+                <span className="text-[11px] font-bold text-lapki-accent">
+                  * Обязательные поля
+                </span>
+              </div>
+
+              {/* Mandatory Step 1: Address, Phone & Order Note */}
+              <div className="p-3 rounded-[20px] bg-lapki-elevated/80 border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-bold text-lapki-ink">
+                    1. Адрес и номер телефона
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-bold">
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full',
+                        isAddressOk
+                          ? 'bg-lapki-emeraldSoft text-lapki-emerald'
+                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                      )}
+                    >
+                      Адрес {isAddressOk ? '✓' : '*'}
+                    </span>
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full',
+                        isPhoneOk
+                          ? 'bg-lapki-emeraldSoft text-lapki-emerald'
+                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                      )}
+                    >
+                      Номер {isPhoneOk ? '✓' : '*'}
+                    </span>
+                  </div>
+                </div>
+
+                <label className="relative flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-lapki-card border border-black/[0.06] dark:border-white/[0.1] focus-within:ring-2 focus-within:ring-lapki-accent">
+                  <MapPin
+                    className={cn(
+                      'w-4 h-4 shrink-0',
+                      isAddressOk ? 'text-lapki-emerald' : 'text-lapki-accent',
+                    )}
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={address}
+                    onChange={(e) => setAddressDraft(e.target.value)}
+                    placeholder="Адрес (город, улица, дом, кв.) *"
+                    className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
+                  />
+                </label>
+
+                <label className="relative flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-lapki-card border border-black/[0.06] dark:border-white/[0.1] focus-within:ring-2 focus-within:ring-lapki-accent">
+                  <Phone
+                    className={cn(
+                      'w-4 h-4 shrink-0',
+                      isPhoneOk ? 'text-lapki-emerald' : 'text-lapki-accent',
+                    )}
+                  />
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhoneDraft(formatPhone(e.target.value))}
+                    placeholder="Номер телефона (+7 999 123-45-67) *"
+                    className="w-full bg-transparent text-[13.5px] text-lapki-ink price-numeral outline-none"
+                  />
+                </label>
+
+                <label className="relative flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-lapki-card border border-black/[0.06] dark:border-white/[0.1] focus-within:ring-2 focus-within:ring-lapki-accent">
+                  <MessageSquare className="w-4 h-4 text-lapki-muted shrink-0" />
+                  <input
+                    type="text"
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="Приписка к заказу (подъезд, домофон, пожелания...)"
+                    className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="text-[12.5px] font-bold text-lapki-ink">
+                2. Способ получения, дата и время
+              </div>
 
               <div className="grid grid-cols-3 gap-2">
                 {(
@@ -486,23 +571,6 @@ export default function CartPage() {
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 gap-2">
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhoneDraft(formatPhone(e.target.value))}
-                  placeholder="Телефон для связи"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-lapki-elevated text-[13.5px] text-lapki-ink price-numeral outline-none"
-                />
-                <input
-                  type="text"
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Комментарий к заказу или доставке..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-lapki-elevated text-[13.5px] text-lapki-ink outline-none"
-                />
-              </div>
-
               {/* Payment Method */}
               <div className="grid grid-cols-3 gap-2">
                 {(
@@ -570,14 +638,21 @@ export default function CartPage() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCheckout}
-                className="w-full h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[14.5px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-              >
-                <CreditCard className="w-4 h-4" />
-                <span>{payButtonText}</span>
-              </button>
+              {isFormComplete ? (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleCheckout}
+                  className="w-full h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-75"
+                >
+                  <span>{isSubmitting ? 'Регистрируем заказ…' : 'Продолжить'}</span>
+                  <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+                </button>
+              ) : (
+                <div className="w-full py-3 px-4 rounded-2xl bg-amber-500/12 border border-amber-500/25 text-center text-[12.5px] font-semibold text-amber-700 dark:text-amber-300">
+                  Заполните обязательные поля ({!isAddressOk && !isPhoneOk ? 'адрес и номер телефона' : !isAddressOk ? 'адрес' : 'номер телефона'}), чтобы появилась кнопка «Продолжить»
+                </div>
+              )}
             </section>
           )}
         </>

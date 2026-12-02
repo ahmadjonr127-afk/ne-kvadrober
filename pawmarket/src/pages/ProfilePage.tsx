@@ -22,8 +22,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Stethoscope,
-  Store,
-  Users,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
@@ -49,7 +47,6 @@ export default function ProfilePage() {
   const notifications = useAppStore((s) => s.notifications);
   const rtOrders = useAppStore((s) => s.rtOrders);
   const setEditProfileOpen = useAppStore((s) => s.setEditProfileOpen);
-  const setAccountSwitcherOpen = useAppStore((s) => s.setAccountSwitcherOpen);
   const setAdminPanelOpen = useAppStore((s) => s.setAdminPanelOpen);
   const setAdminPanelTab = useAppStore((s) => s.setAdminPanelTab);
   const markAdminOrdersRead = useAppStore((s) => s.markAdminOrdersRead);
@@ -111,7 +108,7 @@ export default function ProfilePage() {
               <div className="text-[12.5px] text-lapki-muted flex items-center gap-1 mt-0.5">
                 <MapPin className="w-3.5 h-3.5 text-lapki-subtle shrink-0" />
                 <span className="truncate">
-                  {profile.storeName} • {profile.city}
+                  {profile.address ? `${profile.city}, ${profile.address}` : profile.city}
                 </span>
               </div>
             </div>
@@ -137,39 +134,25 @@ export default function ProfilePage() {
           </div>
           <div className="min-w-0">
             <div className="text-[13px] font-bold text-lapki-emerald leading-tight">
-              Персональный магазин изолирован
+              Профиль «Лапки» подтверждён
             </div>
             <div className="text-[11.5px] text-lapki-ink/75 dark:text-white/75 truncate mt-0.5">
-              Корзина, избранное и заказы привязаны только к этому аккаунту
+              Заказы, избранное и переписка привязаны к вашему аккаунту
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              haptic.selection();
-              setEditProfileOpen(true);
-            }}
-            className="h-11 rounded-full bg-lapki-elevated text-lapki-ink font-semibold text-[13.5px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
-          >
-            <Pencil className="w-4 h-4 text-lapki-muted" />
-            <span>Редактировать</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              haptic.selection();
-              setAccountSwitcherOpen(true);
-            }}
-            className="h-11 rounded-full bg-lapki-azureSoft text-lapki-azure font-bold text-[13.5px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
-          >
-            <Users className="w-4 h-4" />
-            <span>Аккаунты</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            haptic.selection();
+            setEditProfileOpen(true);
+          }}
+          className="w-full h-11 rounded-full bg-lapki-elevated text-lapki-ink font-semibold text-[13.5px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+        >
+          <Pencil className="w-4 h-4 text-lapki-muted" />
+          <span>Редактировать профиль</span>
+        </button>
       </section>
 
       {/* EXCLUSIVE ADMIN & MODERATOR ACCESS SECTION (ONLY VISIBLE TO ID 7746688563 / MODERATORS) */}
@@ -597,19 +580,6 @@ export default function ProfilePage() {
           </button>
         </div>
       </div>
-
-      {/* Switch Account CTA */}
-      <button
-        type="button"
-        onClick={() => {
-          haptic.selection();
-          setAccountSwitcherOpen(true);
-        }}
-        className="w-full h-12 rounded-[20px] bg-lapki-card border border-black/[0.04] dark:border-white/[0.08] text-lapki-azure font-semibold text-[14.5px] flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-transform"
-      >
-        <Store className="w-4 h-4" />
-        <span>Сменить аккаунт / магазин на устройстве</span>
-      </button>
 
       {/* Footer */}
       <footer className="text-center py-2">

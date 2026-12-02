@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Building2,
   Check,
   Clock,
@@ -8,8 +9,10 @@ import {
   Gem,
   Home,
   Lock,
+  MapPin,
+  MessageSquare,
   PackagePlus,
-  Pencil,
+  Phone,
   ShieldCheck,
   Sparkles,
   Truck,
@@ -21,7 +24,14 @@ import { useAppStore } from '../../store/useAppStore';
 import { useBackButton, useTelegram } from '../../hooks/useTelegram';
 import SmartImage from '../common/SmartImage';
 import Avatar from '../common/Avatar';
-import { formatPhone, formatPrice, formatStars, formatTon, isValidPhone } from '../../utils/format';
+import {
+  formatPhone,
+  formatPrice,
+  formatStars,
+  formatTon,
+  isValidAddress,
+  isValidPhone,
+} from '../../utils/format';
 import type { BookingFormat, BookingPaymentMethod } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -54,7 +64,6 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
   const catalogItems = useAppStore((s) => s.catalogItems);
   const closeBooking = useAppStore((s) => s.closeBooking);
   const createBooking = useAppStore((s) => s.createBooking);
-  const openConfirmedBooking = useAppStore((s) => s.openConfirmedBooking);
   const profile = useAppStore((s) => s.profile);
   const tgIdentity = useAppStore((s) => s.tgIdentity);
   const showToast = useAppStore((s) => s.showToast);
@@ -75,13 +84,15 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
 
   const dateOptions = useMemo(() => buildDynamicDates(), []);
 
-  const [format, setFormat] = useState<BookingFormat>('meeting');
+  const [format, setFormat] = useState<BookingFormat>('delivery');
   const [dateIdx, setDateIdx] = useState(1);
   const [timeSlot, setTimeSlot] = useState('16:00 – 18:00');
   const [includeKit, setIncludeKit] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<BookingPaymentMethod>('tg_pay');
-  const [editingApplicant, setEditingApplicant] = useState(false);
-  const [phone, setPhone] = useState(profile.phone);
+  const [address, setAddress] = useState(profile.address || '');
+  const [phone, setPhone] = useState(
+    profile.phone === '+7 (999) 000-00-00' ? '' : (profile.phone || ''),
+  );
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -101,18 +112,19 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
   const dueNow = pet.depositAmount + deliveryFee;
   const remainder = Math.max(0, pet.price - pet.depositAmount + kitPrice);
 
-  const methodTitle =
-    paymentMethod === 'tg_pay'
-      ? 'Telegram Pay'
-      : paymentMethod === 'card'
-        ? `картой ${profile.verifiedCardMask.split(' ')[0]}`
-        : 'TON Wallet';
+  const isAddressOk = isValidAddress(address);
+  const isPhoneOk = isValidPhone(phone);
+  const isFormComplete = isAddressOk && isPhoneOk;
 
   const handleConfirm = () => {
-    if (!isValidPhone(phone)) {
+    if (!isAddressOk) {
+      haptic.notification('warning');
+      showToast('Укажите полный адрес доставки или проживания', 'warning');
+      return;
+    }
+    if (!isPhoneOk) {
       haptic.notification('warning');
       showToast('Введите корректный номер телефона (+7 ...)', 'warning');
-      setEditingApplicant(true);
       return;
     }
     haptic.impact('medium');
@@ -131,6 +143,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         breederName: nursery.ownerName,
         city: pet.city,
         address: nursery.address,
+        deliveryAddress: address.trim(),
         metro: nursery.metro,
         driveTimeMin: nursery.driveTimeMin,
         mapPreviewImage: nursery.mapPreviewImage,
@@ -139,7 +152,7 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
         timeSlot,
         applicantName: displayName,
         applicantHandle: displayUsername,
-        applicantPhone: phone || profile.phone,
+        applicantPhone: phone.trim(),
         comment: comment.trim(),
         depositAmount: dueNow,
         deliveryFee,
@@ -153,9 +166,8 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
       });
       haptic.notification('success');
       setIsSubmitting(false);
-      showToast(`Бронь ${bookingId} оформлена через эскроу`, 'success');
-      openConfirmedBooking(bookingId);
-    }, 650);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 350);
   };
 
   return (
@@ -221,11 +233,98 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
           </div>
         </section>
 
-        {/* Step 1: Meeting Format */}
+        {/* Step 1: Mandatory Address & Phone */}
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[17px] font-bold text-lapki-ink">Адрес и телефон</h3>
+            <span className="text-[12px] font-semibold text-lapki-accent">Шаг 1 из 3 • Обязательно</span>
+          </div>
+
+          <div className="rounded-[24px] bg-lapki-card p-3.5 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Avatar src={displayAvatar} name={displayName} className="w-9 h-9" textClassName="text-[14px]" />
+                <div className="min-w-0">
+                  <div className="text-[14px] font-bold text-lapki-ink truncate">{displayName}</div>
+                  <div className="text-[12px] text-lapki-azure truncate">{displayUsername}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold shrink-0">
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-full',
+                    isAddressOk
+                      ? 'bg-lapki-emeraldSoft text-lapki-emerald'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                  )}
+                >
+                  Адрес {isAddressOk ? '✓' : '*'}
+                </span>
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-full',
+                    isPhoneOk
+                      ? 'bg-lapki-emeraldSoft text-lapki-emerald'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                  )}
+                >
+                  Номер {isPhoneOk ? '✓' : '*'}
+                </span>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-lapki-elevated focus-within:ring-2 focus-within:ring-lapki-accent">
+              <MapPin
+                className={cn(
+                  'w-4 h-4 shrink-0',
+                  isAddressOk ? 'text-lapki-emerald' : 'text-lapki-accent',
+                )}
+              />
+              <input
+                type="text"
+                required
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Адрес (город, улица, дом, кв.) *"
+                className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
+              />
+            </label>
+
+            <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-lapki-elevated focus-within:ring-2 focus-within:ring-lapki-accent">
+              <Phone
+                className={cn(
+                  'w-4 h-4 shrink-0',
+                  isPhoneOk ? 'text-lapki-emerald' : 'text-lapki-accent',
+                )}
+              />
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(formatPhone(e.target.value))}
+                placeholder="Номер телефона (+7 999 123-45-67) *"
+                className="w-full bg-transparent text-[13.5px] text-lapki-ink price-numeral outline-none"
+              />
+            </label>
+
+            <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-lapki-elevated focus-within:ring-2 focus-within:ring-lapki-accent">
+              <MessageSquare className="w-4 h-4 text-lapki-muted shrink-0" />
+              <input
+                type="text"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Приписка к заказу (домофон, пожелания...)"
+                className="w-full bg-transparent text-[13.5px] text-lapki-ink outline-none"
+              />
+            </label>
+          </div>
+        </section>
+
+        {/* Step 2: Meeting Format */}
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-[17px] font-bold text-lapki-ink">Формат знакомства</h3>
-            <span className="text-[12px] text-lapki-muted">Шаг 1 из 3</span>
+            <span className="text-[12px] text-lapki-muted">Шаг 2 из 3</span>
           </div>
 
           {(
@@ -327,13 +426,13 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
           })}
         </section>
 
-        {/* Step 2: Date & Time */}
+        {/* Step 3: Date & Time */}
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h3 className="text-[17px] font-bold text-lapki-ink">Дата и время</h3>
             <span className="text-[12px] text-lapki-muted flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
-              МСК (UTC+3)
+              Шаг 3 из 3 • МСК
             </span>
           </div>
 
@@ -439,61 +538,6 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
           </button>
         )}
 
-        {/* Step 3: Applicant Details */}
-        <section className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-[17px] font-bold text-lapki-ink">Данные заявителя</h3>
-            <span className="text-[12px] font-semibold text-lapki-emerald flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Из активного профиля
-            </span>
-          </div>
-
-          <div className="rounded-[24px] bg-lapki-card p-3.5 shadow-glass-card border border-black/[0.04] dark:border-white/[0.08] flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <Avatar src={displayAvatar} name={displayName} className="w-10 h-10" textClassName="text-[15px]" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[14.5px] font-bold text-lapki-ink truncate">
-                      {displayName}
-                    </span>
-                    <span className="text-[12.5px] font-medium text-lapki-azure truncate">
-                      {displayUsername}
-                    </span>
-                  </div>
-                  {editingApplicant ? (
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(formatPhone(e.target.value))}
-                      className="mt-1 px-2.5 py-1 rounded-lg bg-lapki-elevated text-[13px] text-lapki-ink price-numeral outline-none ring-1 ring-lapki-accent"
-                    />
-                  ) : (
-                    <div className="text-[13px] text-lapki-muted price-numeral">{phone}</div>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingApplicant((v) => !v)}
-                aria-label="Редактировать телефон"
-                className="w-9 h-9 rounded-full bg-lapki-elevated flex items-center justify-center text-lapki-muted shrink-0"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-            </div>
-
-            <input
-              type="text"
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder="Пожелания к встрече или доставке..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-lapki-elevated text-[13.5px] text-lapki-ink outline-none"
-            />
-          </div>
-        </section>
-
         {/* Payment Method Selector */}
         <section className="flex flex-col gap-2">
           <span className="text-[13px] font-bold text-lapki-muted px-1">Способ заморозки задатка</span>
@@ -574,17 +618,21 @@ function BookingSheetInner({ bookingPetId }: { bookingPetId: string }) {
             </span>
           </div>
 
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={handleConfirm}
-            className="w-full h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[14.5px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-75"
-          >
-            <CreditCard className="w-4 h-4" />
-            <span>
-              {isSubmitting ? `Холдируем (${methodTitle})…` : `Подтвердить (${methodTitle})`}
-            </span>
-          </button>
+          {isFormComplete ? (
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleConfirm}
+              className="w-full h-12 rounded-full bg-gradient-to-r from-lapki-accent to-lapki-accentDeep text-white font-bold text-[15px] shadow-cta-orange flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-75"
+            >
+              <span>{isSubmitting ? 'Регистрируем заказ…' : 'Продолжить'}</span>
+              <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+            </button>
+          ) : (
+            <div className="w-full py-2.5 px-3 rounded-2xl bg-amber-500/12 border border-amber-500/25 text-center text-[12px] font-semibold text-amber-700 dark:text-amber-300">
+              Заполните обязательные поля ({!isAddressOk && !isPhoneOk ? 'адрес и номер' : !isAddressOk ? 'адрес' : 'номер телефона'}), чтобы продолжить
+            </div>
+          )}
         </div>
       </div>
     </div>

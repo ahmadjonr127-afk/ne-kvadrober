@@ -10,9 +10,9 @@ import {
   Package,
   PawPrint,
   Rabbit,
+  Search,
   ShieldCheck,
   Sparkles,
-  Store,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { useTelegram } from '../hooks/useTelegram';
@@ -46,8 +46,7 @@ export default function HomePage() {
   const openPetDetail = useAppStore((s) => s.openPetDetail);
   const openSearchWithQuery = useAppStore((s) => s.openSearchWithQuery);
   const notifications = useAppStore((s) => s.notifications);
-  const profile = useAppStore((s) => s.profile);
-  const setAccountSwitcherOpen = useAppStore((s) => s.setAccountSwitcherOpen);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
   const rtAnnouncement = useAppStore((s) => s.rtAnnouncement);
   const { haptic } = useTelegram();
 
@@ -131,12 +130,12 @@ export default function HomePage() {
             type="button"
             onClick={() => {
               haptic.selection();
-              setAccountSwitcherOpen(true);
+              setActiveTab('catalog');
             }}
-            className="h-10 px-3 rounded-full bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.1] flex items-center gap-1.5 text-[12.5px] font-semibold text-lapki-ink active:scale-95 transition-transform min-w-0 flex-1"
+            className="h-10 px-3 rounded-full bg-lapki-card shadow-glass-card border border-black/[0.04] dark:border-white/[0.1] flex items-center gap-1.5 text-[12.5px] font-medium text-lapki-muted active:scale-95 transition-transform min-w-0 flex-1"
           >
-            <Store className="w-3.5 h-3.5 text-lapki-azure shrink-0" />
-            <span className="truncate">{profile.storeName}</span>
+            <Search className="w-3.5 h-3.5 text-lapki-muted shrink-0" />
+            <span className="truncate">Поиск питомца…</span>
           </button>
         </div>
 

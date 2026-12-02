@@ -90,15 +90,18 @@ export default function CatalogPage() {
 
   const cartPetIds = useMemo(() => cartItems.map((c) => c.petId), [cartItems]);
 
-  const histogramHeights = useMemo(() => {
+  const histogramCounts = useMemo(() => {
     const visible = catalogItems.filter((p) => p.status !== 'hidden');
-    const counts = HISTOGRAM_EDGES.map((edge, idx) => {
+    return HISTOGRAM_EDGES.map((edge, idx) => {
       const prev = idx === 0 ? 0 : HISTOGRAM_EDGES[idx - 1]!;
       return visible.filter((p) => p.price > prev && p.price <= edge).length;
     });
-    const maxCount = Math.max(1, ...counts);
-    return counts.map((c) => Math.max(16, Math.round((c / maxCount) * 100)));
   }, [catalogItems]);
+
+  const histogramHeights = useMemo(() => {
+    const maxCount = Math.max(1, ...histogramCounts);
+    return histogramCounts.map((c) => Math.max(14, Math.round((c / maxCount) * 100)));
+  }, [histogramCounts]);
 
   const filteredPets = useMemo(() => {
     const q = filters.query.trim().toLowerCase();
@@ -380,18 +383,26 @@ export default function CatalogPage() {
         </div>
 
         {/* Live Distribution Histogram Bars */}
-        <div className="h-14 w-full flex items-end gap-1.5 px-1 pt-1">
+        <div className="h-16 w-full flex items-end gap-1.5 px-1 pt-2 bg-lapki-elevated/45 rounded-2xl pb-1.5">
           {HISTOGRAM_EDGES.map((bucketPrice, i) => {
             const inRange = bucketPrice >= filters.minPrice && bucketPrice <= filters.maxPrice;
+            const count = histogramCounts[i] ?? 0;
             return (
               <div
                 key={bucketPrice}
-                style={{ height: `${histogramHeights[i]}%` }}
-                className={cn(
-                  'flex-1 rounded-t-[4px] transition-colors duration-150',
-                  inRange ? 'bg-lapki-accent' : 'bg-lapki-accent/20 dark:bg-white/10',
-                )}
-              />
+                title={`До ${formatPrice(bucketPrice)}: ${count} анкет`}
+                className="flex-1 h-full flex flex-col justify-end items-center gap-0.5"
+              >
+                <div
+                  style={{ height: `${histogramHeights[i]}%` }}
+                  className={cn(
+                    'w-full rounded-t-[5px] rounded-b-[2px] transition-all duration-200',
+                    inRange
+                      ? 'bg-gradient-to-t from-lapki-accentDeep to-lapki-accent shadow-xs'
+                      : 'bg-lapki-accent/20 dark:bg-white/10',
+                  )}
+                />
+              </div>
             );
           })}
         </div>

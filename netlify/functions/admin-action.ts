@@ -16,6 +16,11 @@ type AdminPayload =
       text: string;
       active: boolean;
       tone?: 'accent' | 'emerald' | 'dark' | 'danger';
+    }
+  | {
+      action: 'update_order_status';
+      orderId: string;
+      status: 'new' | 'confirmed' | 'completed' | 'cancelled';
     };
 
 export default async function handler(req: Request): Promise<Response> {
@@ -127,6 +132,37 @@ export default async function handler(req: Request): Promise<Response> {
       username: actorUsername,
       action: body.active ? 'Объявление на витрине' : 'Объявление скрыто',
       detail: body.text || 'Обновление витрины',
+      tone: 'info',
+    });
+    return jsonResponse({ ok: true });
+  }
+
+  if (body.action === 'update_order_status') {
+    const existingRes = await supabaseRest<
+      Array<{ value?: { orders?: Array<Record<string, unknown>> } }>
+    >('system_settings?key=eq.recent_orders&select=value&limit=1');
+    const existingOrders = Array.isArray(existingRes.data?.[0]?.value?.orders)
+      ? existingRes.data[0].value.orders
+      : [];
+    const nextOrders = existingOrders.map((o) =>
+      String(o.id) === body.orderId ? { ...o, status: body.status } : o,
+    );
+    const res = await supabaseRest('system_settings?on_conflict=key', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: {
+        key: 'recent_orders',
+        value: { orders: nextOrders },
+        updated_at: new Date().toISOString(),
+      },
+    });
+    if (!res.ok) return jsonResponse({ error: 'Database error' }, 500);
+    await writeActivityLog({
+      tgId: actor.id,
+      userName: actorName,
+      username: actorUsername,
+      action: `Статус заказа #${body.orderId}`,
+      detail: `Статус изменён на «${body.status}»`,
       tone: 'info',
     });
     return jsonResponse({ ok: true });

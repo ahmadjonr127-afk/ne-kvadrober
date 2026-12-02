@@ -16,7 +16,6 @@ import BookingSheet from './components/booking/BookingSheet';
 import BookingConfirmedModal from './components/booking/BookingConfirmedModal';
 import EditProfileSheet from './components/profile/EditProfileSheet';
 import BreederChatSheet from './components/chat/BreederChatSheet';
-import AccountSwitcherSheet from './components/profile/AccountSwitcherSheet';
 import AdminPanelSheet from './components/admin/AdminPanelSheet';
 import ModeratorPanelSheet from './components/admin/ModeratorPanelSheet';
 import BannedGateScreen from './components/common/BannedGateScreen';
@@ -80,7 +79,6 @@ export default function App() {
         <BookingConfirmedModal />
         <EditProfileSheet />
         <BreederChatSheet />
-        <AccountSwitcherSheet />
         <AdminPanelSheet />
         <ModeratorPanelSheet />
         <BannedGateScreen />

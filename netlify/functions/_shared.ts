@@ -22,7 +22,11 @@ export function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-export function verifyTelegramInitData(initData: string, botToken: string): VerifiedTgUser | null {
+export function verifyTelegramInitData(
+  initData: string,
+  botToken: string,
+  maxAgeSeconds = 86400,
+): VerifiedTgUser | null {
   if (!initData || !botToken) return null;
   try {
     const params = new URLSearchParams(initData);
@@ -47,7 +51,7 @@ export function verifyTelegramInitData(initData: string, botToken: string): Veri
     if (!crypto.timingSafeEqual(hashBuf, computedBuf)) return null;
 
     const authDate = Number(params.get('auth_date') || '0');
-    if (authDate > 0 && Math.floor(Date.now() / 1000) - authDate > 86400) {
+    if (maxAgeSeconds > 0 && authDate > 0 && Math.floor(Date.now() / 1000) - authDate > maxAgeSeconds) {
       return null;
     }
 

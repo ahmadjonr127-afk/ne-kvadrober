@@ -1,0 +1,10 @@
+# Dependencies & build outputs
+node_modules/
+pawmarket/node_modules/
+pawmarket/dist/
+.netlify/
+
+# Local environment secrets (never commit tokens!)
+.env
+.env.*
+!.env.example

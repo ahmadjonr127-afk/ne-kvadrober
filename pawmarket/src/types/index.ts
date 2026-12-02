@@ -143,6 +143,7 @@ export interface BookingRecord {
   breederName: string;
   city: string;
   address: string;
+  deliveryAddress?: string;
   metro: string;
   driveTimeMin: number;
   mapPreviewImage: string;
@@ -194,12 +195,15 @@ export interface RealtimeOrderItem {
   addOnKitPrice?: number;
 }
 
+export type RealtimeOrderStatus = 'new' | 'confirmed' | 'completed' | 'cancelled';
+
 export interface RealtimeOrderRecord {
   id: string;
   buyerTgId: number;
   buyerName: string;
   buyerUsername: string;
   buyerPhone: string;
+  address: string;
   city: string;
   items: RealtimeOrderItem[];
   format: BookingFormat;
@@ -210,6 +214,9 @@ export interface RealtimeOrderRecord {
   deliveryFee: number;
   orderTotal: number;
   comment: string;
+  status?: RealtimeOrderStatus;
+  telegramSent?: number;
+  telegramError?: string;
   createdAt: number;
 }
 
@@ -223,6 +230,7 @@ export interface UserProfile {
   name: string;
   username: string;
   phone: string;
+  address: string;
   email: string;
   emailVerified: boolean;
   city: string;

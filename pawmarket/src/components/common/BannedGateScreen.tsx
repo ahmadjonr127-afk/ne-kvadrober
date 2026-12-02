@@ -1,14 +1,10 @@
-import { Ban, ShieldAlert, Users } from 'lucide-react';
+import { Ban, ShieldAlert } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { SUPER_ADMIN_TG_ID } from '../../services/accountStorage';
-import { useTelegram } from '../../hooks/useTelegram';
 
 export default function BannedGateScreen() {
   const activeTgId = useAppStore((s) => s.activeTgId);
   const rtBans = useAppStore((s) => s.rtBans);
-  const deviceAccounts = useAppStore((s) => s.deviceAccounts);
-  const setAccountSwitcherOpen = useAppStore((s) => s.setAccountSwitcherOpen);
-  const { isTelegramEnv } = useTelegram();
 
   if (activeTgId === SUPER_ADMIN_TG_ID) return null;
   const ban = rtBans[activeTgId];
@@ -30,17 +26,6 @@ export default function BannedGateScreen() {
       <div className="mt-4 px-4 py-2.5 rounded-2xl bg-lapki-card border border-black/[0.06] dark:border-white/[0.1] text-[12px] text-lapki-muted price-numeral">
         Telegram ID: {activeTgId} • {ban.bannedAt || 'Сейчас'}
       </div>
-
-      {!isTelegramEnv && deviceAccounts.length > 1 && (
-        <button
-          type="button"
-          onClick={() => setAccountSwitcherOpen(true)}
-          className="mt-6 px-5 py-3 rounded-full bg-lapki-accent text-white font-bold text-[13.5px] flex items-center gap-2 shadow-cta-orange"
-        >
-          <Users className="w-4 h-4" />
-          <span>Переключить аккаунт на устройстве</span>
-        </button>
-      )}
     </div>
   );
 }
