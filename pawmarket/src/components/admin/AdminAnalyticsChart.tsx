@@ -183,6 +183,8 @@ export default function AdminAnalyticsChart({
   // Breakdown data
   const collectionStats = useMemo(() => {
     const meta = [
+      { id: 'breaking_bad', label: 'Во все тяжкие', barClass: 'bg-lime-600' },
+      { id: 'fnaf', label: 'Пять ночей с Фредди', barClass: 'bg-amber-600' },
       { id: 'the_boys', label: 'Пацаны', barClass: 'bg-lapki-accent' },
       { id: 'jjk', label: 'Магическая битва', barClass: 'bg-lapki-azure' },
       { id: 'rick_morty', label: 'Рик и Морти', barClass: 'bg-lapki-emerald' },

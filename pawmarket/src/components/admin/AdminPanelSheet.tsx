@@ -290,12 +290,25 @@ function AdminPanelInner() {
     const theBoys = catalogItems.filter((i) => i.collection === 'the_boys').length;
     const jjk = catalogItems.filter((i) => i.collection === 'jjk').length;
     const rick = catalogItems.filter((i) => i.collection === 'rick_morty').length;
+    const fnaf = catalogItems.filter((i) => i.collection === 'fnaf').length;
+    const breakingBad = catalogItems.filter((i) => i.collection === 'breaking_bad').length;
     const totalGmv = Object.values(rtUsers).reduce((sum, u) => sum + (u.totalSpent || 0), 0);
     const totalBookings = Object.values(rtUsers).reduce(
       (sum, u) => sum + (u.bookingsCount || 0),
       0,
     );
-    return { visible, reserved, hidden, theBoys, jjk, rick, totalGmv, totalBookings };
+    return {
+      visible,
+      reserved,
+      hidden,
+      theBoys,
+      jjk,
+      rick,
+      fnaf,
+      breakingBad,
+      totalGmv,
+      totalBookings,
+    };
   }, [catalogItems, rtUsers]);
 
   const allSessionUsers = Object.values(rtUsers);
@@ -1353,6 +1366,12 @@ function AdminPanelInner() {
               </div>
 
               <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                <span className="px-2.5 py-1 rounded-full bg-lime-500/15 text-lime-700 dark:text-lime-400">
+                  Во все тяжкие: {catalogAnalytics.breakingBad}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  FNAF: {catalogAnalytics.fnaf}
+                </span>
                 <span className="px-2.5 py-1 rounded-full bg-lapki-accentSoft text-lapki-accent">
                   Пацаны: {catalogAnalytics.theBoys}
                 </span>

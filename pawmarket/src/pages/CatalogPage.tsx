@@ -35,18 +35,20 @@ const QUICK_TAGS: {
   apply: {
     query: string;
     group?: SearchCategoryGroup;
-    collection?: 'all' | 'the_boys' | 'jjk' | 'rick_morty';
+    collection?: 'all' | 'the_boys' | 'jjk' | 'rick_morty' | 'fnaf' | 'breaking_bad';
     maxPrice?: number;
   };
 }[] = [
-  { label: '#МагическаяБитва', apply: { query: '', group: 'all', collection: 'jjk' } },
-  { label: '#ОгурчикРик', apply: { query: '', group: 'all', collection: 'rick_morty' } },
-  { label: '#Пацаны', apply: { query: '', group: 'all', collection: 'the_boys' } },
-  { label: '#До 15 000 ₽', apply: { query: '', group: 'all', collection: 'all', maxPrice: 15000 } },
-  { label: '#Гипоаллергенные', apply: { query: 'Гипоаллергенный', group: 'all', collection: 'all' } },
-  { label: '#Корги', apply: { query: 'Корги', group: 'dogs', collection: 'all' } },
-  { label: '#Мейн-кун', apply: { query: 'Мейн-кун', group: 'cats', collection: 'all' } },
-];
+  { label: '#ВоВсеТяжкие', apply: { query: '', group: 'all', collection: 'breaking_bad' } },
+    { label: '#FNAF', apply: { query: '', group: 'all', collection: 'fnaf' } },
+    { label: '#МагическаяБитва', apply: { query: '', group: 'all', collection: 'jjk' } },
+    { label: '#ОгурчикРик', apply: { query: '', group: 'all', collection: 'rick_morty' } },
+    { label: '#Пацаны', apply: { query: '', group: 'all', collection: 'the_boys' } },
+    { label: '#До 15 000 ₽', apply: { query: '', group: 'all', collection: 'all', maxPrice: 15000 } },
+    { label: '#Гипоаллергенные', apply: { query: 'Гипоаллергенный', group: 'all', collection: 'all' } },
+    { label: '#Корги', apply: { query: 'Корги', group: 'dogs', collection: 'all' } },
+    { label: '#Мейн-кун', apply: { query: 'Мейн-кун', group: 'cats', collection: 'all' } },
+  ];
 
 const HISTOGRAM_EDGES = [
   5000, 10000, 15000, 25000, 35000, 45000, 55000, 65000, 75000, 85000, 100000, 150000,
@@ -292,9 +294,10 @@ export default function CatalogPage() {
                 )}
               >
                 {item.label === '#Пацаны' && <Flame className="w-3.5 h-3.5" />}
-                {(item.label === '#МагическаяБитва' || item.label === '#ОгурчикРик') && (
-                  <Sparkles className="w-3.5 h-3.5" />
-                )}
+                {(item.label === '#МагическаяБитва' ||
+                  item.label === '#ОгурчикРик' ||
+                  item.label === '#FNAF' ||
+                  item.label === '#ВоВсеТяжкие') && <Sparkles className="w-3.5 h-3.5" />}
                 <span>{item.label}</span>
                 {isActive && <Check className="w-3.5 h-3.5" strokeWidth={2.5} />}
               </button>

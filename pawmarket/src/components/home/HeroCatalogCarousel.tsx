@@ -278,9 +278,13 @@ function HeroCatalogCarouselInner({
                           ? 'Магическая битва'
                           : pet.collection === 'rick_morty'
                             ? 'Рик и Морти'
-                            : pet.isFeatured
-                              ? 'Выбор витрины'
-                              : pet.categoryLabel}
+                            : pet.collection === 'fnaf'
+                              ? 'Пять ночей с Фредди'
+                              : pet.collection === 'breaking_bad'
+                                ? 'Во все тяжкие'
+                                : pet.isFeatured
+                                  ? 'Выбор витрины'
+                                  : pet.categoryLabel}
                     </span>
                   </div>
 

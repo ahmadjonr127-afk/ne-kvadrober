@@ -82,6 +82,18 @@ const HomePetCard = memo(function HomePetCard({
               <span className="truncate">Рик и Морти</span>
             </span>
           )}
+          {pet.collection === 'fnaf' && (
+            <span className="self-start px-2 py-0.5 rounded-full bg-[#241219]/88 text-amber-300 text-[10px] font-bold flex items-center gap-1 shadow-sm backdrop-blur-xs">
+              <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+              <span className="truncate">FNAF</span>
+            </span>
+          )}
+          {pet.collection === 'breaking_bad' && (
+            <span className="self-start px-2 py-0.5 rounded-full bg-[#0d2818]/88 text-lime-300 text-[10px] font-bold flex items-center gap-1 shadow-sm backdrop-blur-xs">
+              <Sparkles className="w-3 h-3 text-lime-400 shrink-0" />
+              <span className="truncate">Во все тяжкие</span>
+            </span>
+          )}
         </div>
 
         <button

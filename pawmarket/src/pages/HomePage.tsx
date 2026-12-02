@@ -75,6 +75,17 @@ export default function HomePage() {
     [catalogItems],
   );
 
+  const fnafCount = useMemo(
+    () => catalogItems.filter((p) => p.collection === 'fnaf' && p.status !== 'hidden').length,
+    [catalogItems],
+  );
+
+  const bbCount = useMemo(
+    () =>
+      catalogItems.filter((p) => p.collection === 'breaking_bad' && p.status !== 'hidden').length,
+    [catalogItems],
+  );
+
   const announcementToneClass =
     rtAnnouncement.tone === 'emerald'
       ? 'from-[#08B146] to-[#006E28]'
@@ -181,6 +192,78 @@ export default function HomePage() {
           onClick={() => {
             haptic.impact('light');
             openSearchWithQuery({
+              collection: 'breaking_bad',
+              categoryGroup: 'all',
+              query: '',
+              activeTag: null,
+            });
+          }}
+          className="shrink-0 w-[84%] text-left rounded-[22px] bg-gradient-to-r from-[#0a2315] via-[#133a23] to-[#264718] text-white p-3.5 shadow-glass-card flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="./pets/bb-walter.jpg"
+              alt="Во все тяжкие"
+              className="w-11 h-11 rounded-2xl object-cover ring-2 ring-lime-400/60 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold leading-tight flex items-center gap-1.5">
+                <span className="truncate">Во все тяжкие</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-lime-400 text-black text-[9.5px] font-extrabold uppercase shrink-0">
+                  {bbCount} • 99.1%
+                </span>
+              </div>
+              <p className="text-[11.5px] text-white/75 truncate mt-0.5">
+                Хайзенберг, Пинкман и Сол Гудман уже на витрине
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-bold shrink-0">
+            Открыть
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptic.impact('light');
+            openSearchWithQuery({
+              collection: 'fnaf',
+              categoryGroup: 'all',
+              query: '',
+              activeTag: null,
+            });
+          }}
+          className="shrink-0 w-[84%] text-left rounded-[22px] bg-gradient-to-r from-[#1c1018] via-[#2d1722] to-[#3f2014] text-white p-3.5 shadow-glass-card flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="./pets/fnaf-freddy.jpg"
+              alt="Пять ночей с Фредди"
+              className="w-11 h-11 rounded-2xl object-cover ring-2 ring-amber-400/60 shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold leading-tight flex items-center gap-1.5">
+                <span className="truncate">Пять ночей с Фредди</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[9.5px] font-extrabold uppercase shrink-0">
+                  {fnafCount} FNAF
+                </span>
+              </div>
+              <p className="text-[11.5px] text-white/75 truncate mt-0.5">
+                Фредди, Фокси и Бонни в плюшево-механическом стиле
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11.5px] font-bold shrink-0">
+            Открыть
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptic.impact('light');
+            openSearchWithQuery({
               collection: 'jjk',
               categoryGroup: 'all',
               query: '',
@@ -275,7 +358,7 @@ export default function HomePage() {
                 </span>
               </div>
               <p className="text-[11.5px] text-white/80 truncate mt-0.5">
-                Огурчик Рик в лабораторном экзоскелете
+                Огурчик Рик в каноничном образе без костюма
               </p>
             </div>
           </div>

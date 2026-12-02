@@ -22,6 +22,12 @@ import type { ItemStatus, PetCategory, PetCollection, PetItem } from '../../type
 import { cn } from '../../utils/cn';
 
 const IMAGE_PRESETS = [
+  { label: 'Хайзенберг (BB)', src: './pets/bb-walter.jpg' },
+  { label: 'Пинкман (BB)', src: './pets/bb-jesse.jpg' },
+  { label: 'Сол Гудман (BB)', src: './pets/bb-saul.jpg' },
+  { label: 'Фредди (FNAF)', src: './pets/fnaf-freddy.jpg' },
+  { label: 'Фокси (FNAF)', src: './pets/fnaf-foxy.jpg' },
+  { label: 'Бонни (FNAF)', src: './pets/fnaf-bonnie.jpg' },
   { label: 'Годзё (JJK)', src: './pets/cat-gojo.jpg' },
   { label: 'Сукуна (JJK)', src: './pets/dog-sukuna.jpg' },
   { label: 'Нанами (JJK)', src: './pets/dog-nanami.jpg' },
@@ -49,6 +55,8 @@ type CatalogFilter = 'all' | 'available' | 'reserved' | 'hidden' | 'featured' | 
 
 const COLLECTION_OPTIONS: { id: PetCollection; label: string }[] = [
   { id: 'standard', label: 'Обычная' },
+  { id: 'breaking_bad', label: 'Во все тяжкие' },
+  { id: 'fnaf', label: 'FNAF' },
   { id: 'the_boys', label: 'Пацаны' },
   { id: 'jjk', label: 'Магическая битва' },
   { id: 'rick_morty', label: 'Рик и Морти' },
@@ -56,6 +64,8 @@ const COLLECTION_OPTIONS: { id: PetCollection; label: string }[] = [
 
 const COLLECTION_BADGES: Record<PetCollection, string> = {
   standard: 'Стандарт',
+  breaking_bad: 'BB',
+  fnaf: 'FNAF',
   the_boys: 'Пацаны',
   jjk: 'JJK',
   rick_morty: 'C-137',
@@ -243,6 +253,8 @@ export default function CatalogModerationView() {
 
     const badgeByCollection: Record<PetCollection, string> = {
       standard: 'Новинка',
+      breaking_bad: 'Во все тяжкие',
+      fnaf: 'FNAF Edition',
       the_boys: 'Пацаны Live',
       jjk: 'Магическая битва',
       rick_morty: 'Рик и Морти',

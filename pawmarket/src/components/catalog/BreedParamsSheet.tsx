@@ -8,6 +8,24 @@ import { pluralizePets } from '../../utils/format';
 
 const POPULAR_BREEDS = [
   {
+    key: 'Во все тяжкие',
+    title: 'Во все тяжкие (Breaking Bad)',
+    care: 'Авторские костюмы + стандартный уход за питомцем',
+    difficulty: 'Подходит новичкам',
+    group: 'all' as const,
+    collection: 'breaking_bad' as const,
+    image: './pets/bb-walter.jpg',
+  },
+  {
+    key: 'FNAF',
+    title: 'Пять ночей с Фредди (FNAF)',
+    care: 'Плюшево-механические образы + стандартный уход',
+    difficulty: 'Подходит новичкам',
+    group: 'all' as const,
+    collection: 'fnaf' as const,
+    image: './pets/fnaf-freddy.jpg',
+  },
+  {
     key: 'Магическая битва',
     title: 'Магическая битва (JJK)',
     care: 'Авторский костюм + стандартный уход за питомцем',
@@ -96,7 +114,11 @@ export default function BreedParamsSheet() {
 
   const matchedPets = catalogItems.filter((p) => {
     if (p.status === 'hidden') return false;
-    if (filters.selectedBreed === 'Магическая битва') {
+    if (filters.selectedBreed === 'Во все тяжкие') {
+      if (p.collection !== 'breaking_bad') return false;
+    } else if (filters.selectedBreed === 'FNAF') {
+      if (p.collection !== 'fnaf') return false;
+    } else if (filters.selectedBreed === 'Магическая битва') {
       if (p.collection !== 'jjk') return false;
     } else if (
       filters.selectedBreed &&

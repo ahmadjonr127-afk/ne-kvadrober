@@ -17,7 +17,7 @@ export type PetSize = 'small' | 'medium' | 'large';
 
 export type CoatLength = 'short' | 'medium' | 'long';
 
-export type PetCollection = 'the_boys' | 'jjk' | 'rick_morty' | 'standard';
+export type PetCollection = 'the_boys' | 'jjk' | 'rick_morty' | 'fnaf' | 'breaking_bad' | 'standard';
 
 export type ItemKind = 'pet' | 'accessory';
 
@@ -264,7 +264,7 @@ export interface SearchFilters {
   query: string;
   activeTag: string | null;
   categoryGroup: SearchCategoryGroup;
-  collection: 'all' | 'the_boys' | 'jjk' | 'rick_morty';
+  collection: 'all' | 'the_boys' | 'jjk' | 'rick_morty' | 'fnaf' | 'breaking_bad';
   sortBy: SortOption;
   minPrice: number;
   maxPrice: number;
